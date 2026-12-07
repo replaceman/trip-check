@@ -10,6 +10,7 @@ const TZ = 'Asia/Tokyo';
 const SH_SCHEDULE = '일정';
 const SH_REPORT = '보고';
 const SH_ROSTER = '학생명단';
+const SH_EXCLUDE = '잔류(제외)'; // 탐방에 가지 않는 학생: 로그인·친구 목록·미보고에서 빠짐
 const REPORT_HEADERS = ['접수시각', 'ts', '학번', '이름', '일정ID', '일정명', '집합장소',
   '위도', '경도', '정확도(m)', '거리(m)', '판정', '메모', '사진ID', '썸네일', '동행'];
 
@@ -40,6 +41,10 @@ function setup() {
   st.getRange('A:D').setNumberFormat('@');
   if (st.getLastRow() === 0) { st.appendRow(['학번', '이름', '생년월일', '반(비우면 학번에서 자동)']); st.setFrozenRows(1); }
   else if (!st.getRange('C1').getValue()) st.getRange('C1').setValue('생년월일');
+
+  let ex = ss.getSheetByName(SH_EXCLUDE) || ss.insertSheet(SH_EXCLUDE);
+  ex.getRange('A:C').setNumberFormat('@');
+  if (ex.getLastRow() === 0) { ex.appendRow(['학번', '이름', '반(학번 모를 때)']); ex.setFrozenRows(1); }
 
   const p = PropertiesService.getScriptProperties();
   if (!p.getProperty('FOLDER_ID')) p.setProperty('FOLDER_ID', DriveApp.createFolder('글로벌탐방_인증샷').getId());
@@ -190,8 +195,25 @@ function haversine_(a1, o1, a2, o2) {
 }
 
 function readRoster_() {
+  const ex = readExclude_();
   return sheet_(SH_ROSTER).getDataRange().getDisplayValues().slice(1)
-    .filter(r => r[0]).map(r => ({ sid: String(r[0]).trim(), name: String(r[1]).trim(), birth: birth6_(r[2]), cls: String(r[3] || '').replace(/[^0-9A-Za-z가-힣]/g, '').replace(/반$/, '') }));
+    .filter(r => r[0]).map(r => ({ sid: String(r[0]).trim(), name: String(r[1]).trim(), birth: birth6_(r[2]), cls: String(r[3] || '').replace(/[^0-9A-Za-z가-힣]/g, '').replace(/반$/, '') }))
+    .filter(s => !ex.some(e => e.sid ? e.sid === s.sid : (e.name === s.name && (!e.cls || e.cls === clsFromSid_(s)))));
+}
+
+// 잔류(제외) 탭: 학번이 있으면 학번으로, 없으면 이름(+반)으로 제외
+function readExclude_() {
+  const sh = sheet_(SH_EXCLUDE);
+  if (!sh) return [];
+  return sh.getDataRange().getDisplayValues().slice(1).filter(r => r[0] || r[1])
+    .map(r => ({ sid: String(r[0]).trim(), name: String(r[1]).trim(), cls: String(r[2] || '').replace(/\D/g, '') }));
+}
+
+// 학번 → 반: 3113 → 1, 30315 → 3
+function clsFromSid_(s) {
+  if (s.cls) return String(Number(s.cls) || s.cls);
+  const d = s.sid.replace(/\D/g, '');
+  return d.length === 4 ? String(Number(d.slice(1, 2))) : d.length === 5 ? String(Number(d.slice(1, 3))) : '';
 }
 
 // 생년월일 → YYMMDD 6자리 (080315, 2008-03-15, 20080315, 2008. 3. 15 모두 허용)
