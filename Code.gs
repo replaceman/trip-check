@@ -39,8 +39,8 @@ function setup() {
   }
 
   let st = ss.getSheetByName(SH_ROSTER) || ss.insertSheet(SH_ROSTER);
-  st.getRange('A:C').setNumberFormat('@');
-  if (st.getLastRow() === 0) { st.appendRow(['학번', '이름', '생년월일']); st.setFrozenRows(1); }
+  st.getRange('A:D').setNumberFormat('@');
+  if (st.getLastRow() === 0) { st.appendRow(['학번', '이름', '생년월일', '반(비우면 학번에서 자동)']); st.setFrozenRows(1); }
   else if (!st.getRange('C1').getValue()) st.getRange('C1').setValue('생년월일');
 
   const p = PropertiesService.getScriptProperties();
@@ -121,7 +121,7 @@ function adminData_() {
     lat: num_(r[7]), lng: num_(r[8]), acc: num_(r[9]), distance: num_(r[10]), verdict: r[11],
     memo: r[12], photoId: r[13]
   }));
-  const roster = readRoster_().map(s => ({ sid: s.sid, name: s.name })); // 생년월일은 보내지 않음
+  const roster = readRoster_().map(s => ({ sid: s.sid, name: s.name, cls: s.cls })); // 생년월일은 보내지 않음
   return Object.assign({ ok: true, reports, roster }, info);
 }
 
@@ -179,7 +179,7 @@ function haversine_(a1, o1, a2, o2) {
 
 function readRoster_() {
   return sheet_(SH_ROSTER).getDataRange().getDisplayValues().slice(1)
-    .filter(r => r[0]).map(r => ({ sid: String(r[0]).trim(), name: String(r[1]).trim(), birth: birth6_(r[2]) }));
+    .filter(r => r[0]).map(r => ({ sid: String(r[0]).trim(), name: String(r[1]).trim(), birth: birth6_(r[2]), cls: String(r[3] || '').replace(/[^0-9A-Za-z가-힣]/g, '').replace(/반$/, '') }));
 }
 
 // 생년월일 → YYMMDD 6자리 (080315, 2008-03-15, 20080315, 2008. 3. 15 모두 허용)

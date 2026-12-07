@@ -17,7 +17,16 @@
   header { position:sticky; top:0; z-index:1000; background:var(--ink); color:#fff; padding:12px 14px; }
   header .row { display:flex; gap:8px; align-items:center; }
   header h1 { font-size:16px; margin:0; flex:1; white-space:nowrap; }
-  header select { min-width:0; max-width:52%; }
+  header .row2 { display:flex; gap:8px; margin-top:8px; }
+  header .row2 select { flex:1; min-width:0; }
+  header .row2 #selClass { flex:0 0 32%; }
+  .chips { display:flex; gap:6px; overflow-x:auto; padding:2px 0 10px; -webkit-overflow-scrolling:touch; }
+  .chip { flex:none; border:1px solid var(--line); background:var(--card); border-radius:12px; padding:7px 10px; font-size:13px; text-align:center; cursor:pointer; line-height:1.35; }
+  .chip b { display:block; font-size:14px; }
+  .chip .o { color:var(--red); } .chip .m { color:var(--amber); }
+  .chip.on { border-color:var(--blue); background:#eef2ff; }
+  .empty { text-align:center; color:var(--sub); font-size:14px; padding:30px 10px; }
+  .cls { font-size:12px; color:var(--sub); font-weight:500; margin-left:4px; }
   header select, header button { font-size:14px; border-radius:8px; border:0; padding:7px 9px; }
   header button { background:var(--blue); color:#fff; font-weight:600; }
   #updated { font-size:12px; opacity:.7; margin-top:6px; }
@@ -66,20 +75,24 @@
   <header>
     <div class="row">
       <h1>👀 학생 위치 현황</h1>
-      <select id="selSched"></select>
       <button id="btnRefresh">새로고침</button>
+    </div>
+    <div class="row2">
+      <select id="selSched"><option>일정</option></select>
+      <select id="selClass"><option value="">전체 반</option></select>
     </div>
     <div id="updated"></div>
   </header>
   <main>
     <div id="sinfo"></div>
+    <div class="chips" id="chips"></div>
     <div class="stats">
       <div class="stat green"><b id="nIn">0</b><span>반경 안</span></div>
       <div class="stat red"><b id="nOut">0</b><span>반경 밖·위치없음</span></div>
       <div class="stat amber"><b id="nMiss">–</b><span>미보고</span></div>
     </div>
     <div style="height:12px"></div>
-    <div id="map"></div>
+    <div id="map" class="hidden"></div>
     <div class="card hidden" id="missingCard"><div class="missing" id="missing"></div></div>
     <div class="card">
       <div class="toolbar">
@@ -94,6 +107,14 @@
 <script>
 const $ = id => document.getElementById(id);
 let pin = sessionStorage.getItem('tripcheck_pin'), data = null, map = null, layers = [], selected = null, timer = null;
+let selClass = sessionStorage.getItem('tripcheck_cls') || '';
+// 학번 30315 → 3반 (5자리: 학년1+반2+번호2). 학생명단 '반' 칸이 있으면 그 값을 우선
+function clsOf(sid) {
+  const r = data && data.roster.find(x => x.sid === sid);
+  if (r && r.cls) return String(Number(r.cls) || r.cls);
+  const d = String(sid).replace(/\D/g, '');
+  return d.length === 5 ? String(Number(d.slice(1, 3))) : d.length === 4 ? String(Number(d.slice(1, 2))) : '?';
+}
 const photoCache = {};
 
 async function api(action, body) {
@@ -111,10 +132,11 @@ async function load() {
   try {
     data = await api('admin');
     if (selected === null) selected = data.currentId || '';
-    fillSelect(); render();
+    fillSelect(); fillClass(); render();
     $('updated').textContent = '마지막 갱신 ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) + ' · 1분마다 자동 갱신';
   } catch (e) {
     $('updated').textContent = '⚠️ ' + e.message;
+    if (!data) $('list').innerHTML = '<div class="empty">서버에 연결되면 여기에 학생 보고가 나타나요</div>';
     if (/PIN/.test(e.message)) { sessionStorage.removeItem('tripcheck_pin'); pin = null; showLogin(e.message); }
   }
 }
@@ -129,12 +151,52 @@ function fillSelect() {
   sel.value = selected;
 }
 
+function fillClass() {
+  const set = new Set(data.roster.map(s => clsOf(s.sid)).concat(data.reports.map(r => clsOf(r.sid))));
+  const list = [...set].sort((a, b) => (Number(a) || 99) - (Number(b) || 99));
+  const sel = $('selClass'); sel.textContent = '';
+  [['', '전체 반']].concat(list.map(c => [c, c + '반'])).forEach(([v, t]) => {
+    const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o);
+  });
+  if (!list.includes(selClass)) selClass = '';
+  sel.value = selClass;
+}
+
+function setClass(c) { selClass = c; sessionStorage.setItem('tripcheck_cls', c); $('selClass').value = c; render(); }
+
+function renderChips(allLatest) {
+  const box = $('chips'); box.textContent = '';
+  const classes = [...$('selClass').options].map(o => o.value);
+  classes.forEach(c => {
+    const roster = data.roster.filter(s => !c || clsOf(s.sid) === c);
+    const lat = allLatest.filter(r => !c || clsOf(r.sid) === c);
+    const out = lat.filter(r => r.verdict !== '반경 안').length;
+    const miss = roster.filter(s => !lat.find(r => r.sid === s.sid)).length;
+    const el = document.createElement('div'); el.className = 'chip' + (c === selClass ? ' on' : '');
+    const b = document.createElement('b'); b.textContent = c ? c + '반' : '전체';
+    const t = document.createElement('div');
+    t.textContent = roster.length ? `${lat.length}/${roster.length}` : `${lat.length}명`;
+    el.append(b, t);
+    if (out) { const o = document.createElement('div'); o.className = 'o'; o.textContent = '밖 ' + out; el.appendChild(o); }
+    if (miss) { const m = document.createElement('div'); m.className = 'm'; m.textContent = '미 ' + miss; el.appendChild(m); }
+    el.onclick = () => setClass(c);
+    box.appendChild(el);
+  });
+}
+
 function render() {
   const sched = data.schedule.find(s => s.id === selected) || null;
-  const rows = data.reports.filter(r => !selected || r.scheduleId === selected);
+  const allRows = data.reports.filter(r => !selected || r.scheduleId === selected);
+  const allLatest = {};
+  allRows.forEach(r => { if (!allLatest[r.sid] || allLatest[r.sid].ts < r.ts) allLatest[r.sid] = r; });
+  renderChips(Object.values(allLatest));
+  const inCls = sid => !selClass || clsOf(sid) === selClass;
+  const rows = allRows.filter(r => inCls(r.sid));
   const latest = {};
-  rows.forEach(r => { if (!latest[r.sid] || latest[r.sid].ts < r.ts) latest[r.sid] = r; });
+  Object.values(allLatest).filter(r => inCls(r.sid)).forEach(r => latest[r.sid] = r);
   const lat = Object.values(latest);
+  const roster = data.roster.filter(s => inCls(s.sid));
+  $('map').classList.remove('hidden');
 
   $('sinfo').textContent = sched
     ? `${schedLabel(sched)}~${sched.end} · 집합: ${sched.place} (반경 ${sched.radius}m)`
@@ -143,8 +205,8 @@ function render() {
   $('nOut').textContent = lat.filter(r => r.verdict !== '반경 안').length;
 
   // 미보고
-  if (data.roster.length) {
-    const miss = data.roster.filter(s => !latest[s.sid]);
+  if (roster.length) {
+    const miss = roster.filter(s => !latest[s.sid]);
     $('nMiss').textContent = miss.length;
     $('missingCard').classList.remove('hidden');
     $('missing').textContent = '';
@@ -167,6 +229,7 @@ function itemEl(r) {
   const body = document.createElement('div'); body.className = 'body';
   const top = document.createElement('div'); top.className = 'top';
   const n = document.createElement('span'); n.textContent = `${r.sid} ${r.name}`;
+  const cl = document.createElement('span'); cl.className = 'cls'; cl.textContent = clsOf(r.sid) + '반'; n.appendChild(cl);
   const d = document.createElement('span'); d.className = 'd'; d.style.color = colorOf(r);
   d.textContent = r.distance == null ? r.verdict : `${fmtDist(r.distance)} · ${r.verdict}`;
   top.append(n, d);
@@ -233,6 +296,7 @@ $('btnLogin').onclick = () => { pin = $('inPin').value.trim(); sessionStorage.se
 $('inPin').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnLogin').click(); });
 $('btnRefresh').onclick = load;
 $('selSched').onchange = e => { selected = e.target.value; render(); };
+$('selClass').onchange = e => setClass(e.target.value);
 $('chkAll').onchange = render;
 if (pin) showApp(); else showLogin();
 </script>
