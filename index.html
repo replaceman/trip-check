@@ -139,7 +139,27 @@ function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } c
 function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
 function msg(el, type, text) { el.className = 'msg ' + type; el.textContent = text; }
 
+// ?demo 로 열면 서버 없이 예시 화면 (보고는 실제로 저장되지 않음)
+const DEMO = new URLSearchParams(location.search).has('demo');
+function demoApi(action, data) {
+  const sched = [
+    { id: '2026-12-08 13:00', date: '2026-12-08', start: '13:00', end: '16:00', title: '오사카성', place: '오사카성 공원 입구', lat: 34.6873, lng: 135.5262, radius: 200 },
+    { id: '2026-12-08 17:00', date: '2026-12-08', start: '17:00', end: '20:00', title: '도톤보리 자유시간', place: '글리코 사인 앞', lat: 34.6687, lng: 135.5013, radius: 150 },
+    { id: '2026-12-09 09:00', date: '2026-12-09', start: '09:00', end: '12:00', title: '기요미즈데라', place: '니오몬 앞', lat: 34.9949, lng: 135.7850, radius: 200 }];
+  const mates = ['김민준','이서연','박지호','최하은','정도윤','강서준','조유나','윤시우','장예린','임하준','한지민','오승우']
+    .map((n, i) => ({ sid: '303' + String(i + 2).padStart(2, '0'), name: n }));
+  if (action === 'login') return { ok: true, sid: data.sid || '30301', name: '홍길동' };
+  if (action === 'schedule') return { ok: true, now: '2026-12-08 14:20', schedule: sched, currentId: sched[0].id, mates };
+  if (action === 'report') {
+    const s0 = sched[0], d = data.lat == null ? null : Math.round(haversine(data.lat, data.lng, s0.lat, s0.lng));
+    const t = new Date(Date.now() + 9 * 3600000).toISOString();
+    return { ok: true, time: t.slice(0, 10) + ' ' + t.slice(11, 19), schedule: s0, distance: d, verdict: d == null ? '위치없음' : d <= s0.radius ? '반경 안' : '반경 밖' };
+  }
+  return { ok: true };
+}
+
 async function api(action, data) {
+  if (DEMO) { await new Promise(r => setTimeout(r, 400)); return demoApi(action, data); }
   if (typeof API_URL === 'undefined' || API_URL.startsWith('PASTE')) throw new Error('config.js에 서버 주소를 넣어 주세요');
   const r = await fetch(API_URL, { method: 'POST', body: JSON.stringify(Object.assign({ action }, data)) });
   const j = await r.json();
@@ -212,8 +232,9 @@ function drawMap() {
   }
   layers.forEach(l => map.removeLayer(l)); layers = [];
   const meet = [cur.lat, cur.lng];
-  layers.push(L.circle(meet, { radius: cur.radius, color: '#dc2626', weight: 2, fillOpacity: .08 }).addTo(map));
-  layers.push(L.marker(meet).bindTooltip('집합: ' + cur.place).addTo(map));
+  layers.push(L.circle(meet, { radius: cur.radius, color: '#2563eb', weight: 2, fillColor: '#2563eb', fillOpacity: .08, dashArray: '6 6', interactive: false }).addTo(map));
+  layers.push(L.marker(meet, { icon: L.divIcon({ className: '', html: '<div style="width:16px;height:16px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 1px 4px #0005"></div>', iconSize: [16, 16], iconAnchor: [8, 8] }) })
+    .bindTooltip('집합: ' + cur.place, { permanent: true, direction: 'bottom', offset: [0, 8] }).addTo(map));
   if (pos) {
     layers.push(L.circleMarker([pos.lat, pos.lng], { radius: 8, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }).bindTooltip('나').addTo(map));
     map.fitBounds(L.latLngBounds([meet, [pos.lat, pos.lng]]).pad(0.3), { maxZoom: 17 });
@@ -336,7 +357,7 @@ $('btnSendLoc').onclick = () => send(false);
 $('btnLocate').onclick = async () => { await refreshSchedule(); locate(); };
 $('btnLogout').onclick = () => {
   if (!confirm('로그아웃할까요?')) return;
-  localStorage.removeItem(KEY); localStorage.removeItem(HKEY); localStorage.removeItem(MKEY); localStorage.removeItem(RKEY); recent = []; mates.clear(); me = null; showLogin();
+  localStorage.removeItem(DEMO ? 'tripcheck_demo_me' : KEY); localStorage.removeItem(HKEY); localStorage.removeItem(MKEY); localStorage.removeItem(RKEY); recent = []; mates.clear(); me = null; showLogin();
 };
 $('btnLogin').onclick = async () => {
   const sid = $('inSid').value.trim(), birth = $('inBirth').value.replace(/\D/g, '');
@@ -351,6 +372,16 @@ $('btnLogin').onclick = async () => {
 $('inBirth').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnLogin').click(); });
 
 me = load(KEY, null);
+if (DEMO) {
+  document.title = '[예시] ' + document.title;
+  const bar = document.createElement('div');
+  bar.textContent = '🧪 예시 화면이에요 · 보고해도 실제로 저장되지 않아요 (아무 학번·생년월일로 로그인 가능)';
+  bar.style.cssText = 'background:#fef3c7;color:#92400e;font-size:13px;padding:8px 14px;text-align:center';
+  document.querySelector('header').after(bar);
+  me = load('tripcheck_demo_me', null);
+  const realSave = save;
+  save = (k, v) => realSave(k === KEY ? 'tripcheck_demo_me' : k, v); // 실제 로그인 정보와 섞이지 않게
+}
 if (me && me.sid && me.birth && me.name) showApp(); else showLogin();
 </script>
 </body>
