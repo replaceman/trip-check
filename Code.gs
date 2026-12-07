@@ -133,7 +133,7 @@ function adminData_() {
   const info = scheduleInfo_();
   const rv = sheet_(SH_REPORT).getDataRange().getDisplayValues().slice(1);
   const reports = rv.filter(r => r[2]).map(r => ({
-    time: r[0], ts: Number(r[1]), sid: r[2], name: r[3], scheduleId: r[4], title: r[5], place: r[6],
+    time: r[0], ts: Number(r[1]), sid: r[2], name: r[3], scheduleId: normId_(r[4]), title: r[5], place: r[6],
     lat: num_(r[7]), lng: num_(r[8]), acc: num_(r[9]), distance: num_(r[10]), verdict: r[11],
     memo: r[12], photoId: r[13], with: r[15] || ''
   }));
@@ -165,7 +165,7 @@ function readChecks_() {
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_CHECK);
   if (!sh) return [];
   const last = {};
-  sh.getDataRange().getDisplayValues().slice(1).forEach(r => { if (r[2] && r[3]) last[r[2] + '|' + r[3]] = { time: r[0], ts: Number(r[1]), scheduleId: r[2], sid: r[3], on: r[4] === '1' }; });
+  sh.getDataRange().getDisplayValues().slice(1).forEach(r => { if (r[2] && r[3]) last[normId_(r[2]) + '|' + r[3]] = { time: r[0], ts: Number(r[1]), scheduleId: normId_(r[2]), sid: r[3], on: r[4] === '1' }; });
   return Object.values(last);
 }
 
@@ -270,6 +270,17 @@ function checkStudent_(b) {
 function checkPin_(b) {
   if (String(b.pin || '').trim() !== PropertiesService.getScriptProperties().getProperty('TEACHER_PIN'))
     throw new Error('교사 PIN이 맞지 않아요');
+}
+
+// 시트가 '2026-12-08 08:30'을 '2026-12-08 8:30'이나 날짜로 바꿔 놓아도 일정ID를 같은 모양으로 맞춤
+function normId_(v) {
+  const s = String(v || ''), d = s.match(/\d+/g) || [];
+  if (d.length < 5) return s;
+  let h = Number(d[3]);
+  if (/오후|PM/i.test(s) && h < 12) h += 12;
+  if (/오전|AM/i.test(s) && h === 12) h = 0;
+  const p = n => ('0' + n).slice(-2);
+  return d[0] + '-' + p(d[1]) + '-' + p(d[2]) + ' ' + p(h) + ':' + p(d[4]);
 }
 
 function nowStr_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'); }
