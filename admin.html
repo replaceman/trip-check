@@ -127,6 +127,9 @@
   .item .sub { font-size:12.5px; color:var(--sub); margin-top:2px; display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; }
   .badge { font-size:11px; font-weight:700; border-radius:6px; padding:1px 7px; }
   .badge.in { background:#dcfce7; color:#166534; } .badge.out { background:#fee2e2; color:#b91c1c; }
+  .item .with { font-size:13px; margin-top:6px; color:#374151; }
+  .item .with b { color:var(--blue); font-weight:700; }
+  .missing .w { color:var(--blue); font-size:13px; }
   .item .memo { font-size:14px; margin-top:6px; background:#f9fafb; border-radius:10px; padding:6px 10px; }
   .acts { display:flex; gap:6px; margin-top:8px; flex-wrap:wrap; }
   .pill { display:inline-flex; align-items:center; gap:5px; height:30px; padding:0 11px; border-radius:15px; border:1px solid var(--line);
@@ -251,6 +254,9 @@ function clsOf(sid) {
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const thumbOf = sid => { const t = data && data.thumbs && data.thumbs[sid]; return t && /^[A-Za-z0-9+/=]+$/.test(t) ? 'data:image/jpeg;base64,' + t : null; };
 const isOut = r => r.verdict !== '반경 안';
+const RECENT_MS = 2 * 3600 * 1000;
+// "30301 김민준, 30302 이서연" → [{sid, name}]
+const withOf = r => String(r.with || '').split(',').map(x => x.trim()).filter(Boolean).map(x => { const i = x.indexOf(' '); return { sid: x.slice(0, i), name: x.slice(i + 1) }; });
 
 /* ---------- 예시 모드 (?demo) ---------- */
 const DEMO = new URLSearchParams(location.search).has('demo');
@@ -280,7 +286,8 @@ function demoData() {
     reports.push({ time: '2026-12-08 ' + d.slice(11, 19), ts, sid: r.sid, name: r.name, scheduleId: s0.id, title: s0.title, place: s0.place,
       lat, lng, acc: lat == null ? null : 8 + (i * 7) % 30, distance: dist, verdict: dist == null ? '위치없음' : dist <= s0.radius ? '반경 안' : '반경 밖',
       memo: ['', '3조 다 같이 있어요', '', '천수각 앞이에요', '', '길을 잃었어요 ㅠ 역 쪽인 것 같아요', '', '', '화장실 다녀올게요', '편의점 들렀다 갈게요', '', '', '', '위치 권한이 안 돼요'][i],
-      photoId: hasPhoto ? 'demo' + i : '' });
+      photoId: hasPhoto ? 'demo' + i : '',
+      with: { 0: [13, 16], 1: [4], 3: [12, 15], 9: [17] }[i]?.map(k => roster[k].sid + ' ' + roster[k].name).join(', ') || '' });
   });
   return { ok: true, now: '2026-12-08 14:20', schedule: sched, currentId: s0.id, roster, reports, thumbs };
 }
@@ -323,7 +330,7 @@ async function load() {
 
 function fillSelect() {
   const sel = $('selSched'); sel.textContent = '';
-  const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '전체 일정 · 학생별 최신'; sel.appendChild(o0);
+  const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '최근 2시간 · 최신순'; sel.appendChild(o0);
   data.schedule.forEach(s => {
     const o = document.createElement('option'); o.value = s.id;
     o.textContent = (s.id === data.currentId ? '● ' : '') + schedLabel(s); sel.appendChild(o);
@@ -363,7 +370,8 @@ function renderChips(allLatest) {
 
 function render() {
   const sched = data.schedule.find(s => s.id === selected) || null;
-  const allRows = data.reports.filter(r => !selected || r.scheduleId === selected);
+  const since = Date.now() - RECENT_MS;
+  const allRows = data.reports.filter(r => selected ? r.scheduleId === selected : r.ts >= since);
   const allLatest = {};
   allRows.forEach(r => { if (!allLatest[r.sid] || allLatest[r.sid].ts < r.ts) allLatest[r.sid] = r; });
   renderChips(Object.values(allLatest));
@@ -376,7 +384,7 @@ function render() {
 
   $('sinfo').innerHTML = sched
     ? `<b>${esc(schedLabel(sched))}~${esc(sched.end)}</b> · 집합 ${esc(sched.place)} (반경 ${sched.radius}m)`
-    : '모든 일정에서 학생별 가장 최근 보고를 보여줘요';
+    : `<b>최근 2시간</b> 동안 들어온 보고를 학생별 최신순으로 보여줘요 (${new Date(since).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })} 이후)`;
   $('nIn').textContent = lat.filter(r => !isOut(r)).length;
   $('nOut').textContent = lat.filter(isOut).length;
 
@@ -384,12 +392,18 @@ function render() {
     const miss = roster.filter(s => !latest[s.sid]);
     $('nMiss').textContent = miss.length;
     $('missingCard').classList.remove('hidden');
-    $('missing').innerHTML = `<b>미보고 ${miss.length}명</b> · ` + (miss.map(s => esc(s.sid + ' ' + s.name)).join(', ') || '없음 🎉');
+    // 미보고지만 다른 친구가 '같이 있다'고 올린 경우 표시
+    const seenWith = {};
+    lat.forEach(r => withOf(r).forEach(w => { (seenWith[w.sid] = seenWith[w.sid] || []).push(r.name); }));
+    const withCnt = miss.filter(s => seenWith[s.sid]).length;
+    $('missing').innerHTML = `<b>미보고 ${miss.length}명</b>${withCnt ? ` <span class="w">(그중 ${withCnt}명은 친구와 함께 확인)</span>` : ''} · ` +
+      (miss.map(s => esc(s.sid + ' ' + s.name) + (seenWith[s.sid] ? `<span class="w"> (👥${esc(seenWith[s.sid][0])} 일행)</span>` : '')).join(', ') || '없음 🎉');
   } else { $('nMiss').textContent = '–'; $('missingCard').classList.add('hidden'); }
 
   drawMap(sched, lat);
 
   const list = $('chkAll').checked ? rows.slice().sort((a, b) => b.ts - a.ts)
+    : !selected ? lat.sort((a, b) => b.ts - a.ts)   // 최근 2시간: 최신 보고부터
     : lat.sort((a, b) => (isOut(b) - isOut(a)) || ((b.distance ?? 1e9) - (a.distance ?? 1e9)));
   const box = $('list'); box.textContent = '';
   if (!list.length) { box.innerHTML = '<div class="empty">아직 보고가 없어요</div>'; return; }
@@ -416,6 +430,7 @@ function itemEl(r) {
         <span>${esc(r.time.slice(11, 16))} · ${ago(r.ts)}</span>
         ${r.acc != null ? `<span>±${Math.round(r.acc)}m</span>` : ''}
       </div>
+      ${withOf(r).length ? `<div class="with">👥 함께: <b>${withOf(r).map(w => esc(w.name)).join(', ')}</b></div>` : ''}
       ${r.memo ? `<div class="memo">${esc(r.memo)}</div>` : ''}
       <div class="acts"></div>
     </div>`;
@@ -439,7 +454,7 @@ function itemEl(r) {
 /* ---------- 사진 팝업: 누르면 크게, 다시 누르면 닫힘 ---------- */
 async function openPhoto(r) {
   const lb = $('lightbox'), img = $('lbImg');
-  $('lbCap').innerHTML = `${esc(r.name)} <small>${esc(r.sid)} · ${esc(r.time.slice(11, 16))} · ${r.distance == null ? esc(r.verdict) : fmtDist(r.distance) + ' · ' + esc(r.verdict)}</small>${r.memo ? '<small>💬 ' + esc(r.memo) + '</small>' : ''}`;
+  $('lbCap').innerHTML = `${esc(r.name)} <small>${esc(r.sid)} · ${esc(r.time.slice(11, 16))} · ${r.distance == null ? esc(r.verdict) : fmtDist(r.distance) + ' · ' + esc(r.verdict)}</small>${withOf(r).length ? '<small>👥 함께: ' + withOf(r).map(w => esc(w.name)).join(', ') + '</small>' : ''}${r.memo ? '<small>💬 ' + esc(r.memo) + '</small>' : ''}`;
   img.classList.add('hidden'); lb.classList.add('show'); document.body.style.overflow = 'hidden';
   if (!r.photoId) {
     const t = thumbOf(r.sid);

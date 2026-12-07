@@ -30,6 +30,17 @@
   input, textarea { width:100%; font-size:16px; padding:12px; border:1px solid var(--line); border-radius:10px; font-family:inherit; }
   textarea { resize:vertical; min-height:60px; }
   .field { margin-bottom:10px; }
+  .mates { border:1px solid var(--line); border-radius:12px; padding:10px; margin-top:10px; }
+  .mates .hd { display:flex; justify-content:space-between; align-items:center; font-size:14px; font-weight:700; }
+  .mates .hd button { border:0; background:none; color:var(--sub); font-size:13px; padding:4px; }
+  .sel-chips { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
+  .sel-chips:empty::before { content:"아직 선택한 친구가 없어요"; font-size:13px; color:var(--sub); }
+  .mchip { display:inline-flex; align-items:center; gap:4px; border:0; border-radius:16px; padding:6px 10px; font-size:14px;
+           background:#eef2ff; color:var(--blue); font-weight:600; }
+  .mchip.on { background:var(--blue); color:#fff; }
+  .mchip .x { opacity:.8; font-weight:400; }
+  #mateSearch { padding:10px 12px; font-size:15px; }
+  .sugg { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; max-height:150px; overflow:auto; }
   .btn { display:block; width:100%; border:0; border-radius:12px; padding:15px; font-size:16px; font-weight:700; text-align:center; cursor:pointer; }
   .btn-main { background:var(--blue); color:#fff; } .btn-main:disabled { background:#93a8d8; }
   .btn-sub { background:#eef2ff; color:var(--blue); margin-top:8px; }
@@ -87,6 +98,16 @@
       <label class="btn photo-pick" for="inPhoto">📷 인증샷 찍기</label>
       <input type="file" id="inPhoto" accept="image/*" capture="user" class="hidden">
       <img id="preview" alt="미리보기">
+      <div class="mates">
+        <div class="hd"><span>👥 같이 있는 친구</span><button id="btnClearMates" type="button">모두 지우기</button></div>
+        <div class="sel-chips" id="selMates"></div>
+        <div id="recentWrap" class="hidden">
+          <div class="label" style="margin:4px 0 0">최근 함께한 친구 · 누르면 추가</div>
+          <div class="sugg" id="mateRecent"></div>
+        </div>
+        <input id="mateSearch" placeholder="다른 친구는 이름 검색해서 추가 (예: 민준)" autocomplete="off" style="margin-top:8px">
+        <div class="sugg" id="mateSugg"></div>
+      </div>
       <div class="field" style="margin-top:10px"><textarea id="inMemo" placeholder="한 줄 메모 (예: 3조 모두 함께 있어요)"></textarea></div>
       <button class="btn btn-main" id="btnSend">📤 위치 + 인증샷 보고</button>
       <button class="btn btn-ghost" id="btnSendLoc">사진 없이 위치만 보고하기</button>
@@ -158,6 +179,7 @@ async function refreshSchedule() {
   try {
     info = await api('schedule', { sid: me.sid, birth: me.birth });
     cur = info.schedule.find(s => s.id === info.currentId) || null;
+    mateList = info.mates || []; [...mates].forEach(id => { if (!mateList.find(m => m.sid === id)) mates.delete(id); }); renderMates();
     renderSchedule();
   } catch (e) {
     if (/명단과 맞지|생년월일/.test(e.message)) { localStorage.removeItem(KEY); me = null; showLogin(); msg($('loginMsg'), 'err', e.message); return; }
@@ -266,23 +288,55 @@ async function send(withPhoto) {
     const r = await api('report', {
       sid: me.sid, birth: me.birth,
       lat: p && p.lat, lng: p && p.lng, acc: p && p.acc,
-      memo: $('inMemo').value.trim(), photo: withPhoto ? photoB64 : null, thumb: withPhoto ? thumbB64 : null
+      memo: $('inMemo').value.trim(), photo: withPhoto ? photoB64 : null, thumb: withPhoto ? thumbB64 : null,
+      with: [...mates]
     });
     const h = load(HKEY, []);
     h.unshift({ time: r.time, title: r.schedule && r.schedule.title, distance: r.distance, verdict: r.verdict, photo: withPhoto });
     save(HKEY, h.slice(0, 30)); renderHistory();
-    msg(box, 'ok', `✅ 보고 완료 (${r.time.slice(11, 16)})` + (r.distance != null ? ` · 집합장소까지 ${fmtDist(r.distance)}, ${r.verdict}` : ''));
+    saveMates(); rememberRecent(); renderMates();
+    msg(box, 'ok', `✅ 보고 완료 (${r.time.slice(11, 16)})` + (mates.size ? ` · 같이 있는 친구 ${mates.size}명` : '') + (r.distance != null ? ` · 집합장소까지 ${fmtDist(r.distance)}, ${r.verdict}` : ''));
     photoB64 = null; $('inPhoto').value = ''; $('preview').style.display = 'none'; $('inMemo').value = '';
   } catch (e) { msg(box, 'err', '보고 실패: ' + e.message + ' — 다시 눌러 주세요'); }
   btns.forEach(b => b.disabled = false);
 }
+
+/* ---------- 같이 있는 친구 ---------- */
+let mateList = [];
+const MKEY = 'tripcheck_mates', RKEY = 'tripcheck_mates_recent';
+const mates = new Set(load(MKEY, []));          // 지난번 보고 때 고른 친구가 미리 선택돼 있음 (보통 같은 조로 다니니까)
+let recent = load(RKEY, []);                    // 최근 함께했던 친구들 (최근 순)
+function saveMates() { save(MKEY, [...mates]); }
+function rememberRecent() { recent = [...mates, ...recent.filter(id => !mates.has(id))].slice(0, 15); save(RKEY, recent); }
+function chip(m, on) {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'mchip' + (on ? ' on' : '');
+  b.textContent = m.name; if (on) { const x = document.createElement('span'); x.className = 'x'; x.textContent = '✕'; b.appendChild(x); }
+  b.onclick = () => { if (on) mates.delete(m.sid); else { mates.add(m.sid); $('mateSearch').value = ''; } saveMates(); renderMates(); };
+  return b;
+}
+function renderMates() {
+  const sel = $('selMates'); sel.textContent = '';
+  [...mates].map(id => mateList.find(m => m.sid === id)).filter(Boolean).forEach(m => sel.appendChild(chip(m, true)));
+  // 최근 함께한 친구 중 지금 선택 안 된 친구를 먼저 보여줌
+  const rb = $('mateRecent'); rb.textContent = '';
+  recent.filter(id => !mates.has(id)).map(id => mateList.find(m => m.sid === id)).filter(Boolean).forEach(m => rb.appendChild(chip(m, false)));
+  $('recentWrap').classList.toggle('hidden', !rb.children.length);
+  const q = $('mateSearch').value.trim(), box = $('mateSugg'); box.textContent = '';
+  if (!q) return;
+  mateList.filter(m => !mates.has(m.sid) && (m.name.includes(q) || m.sid.includes(q))).slice(0, 12).forEach(m => {
+    const c = chip(m, false); c.textContent = m.name + ' ' + m.sid.slice(-4); box.appendChild(c);
+  });
+  if (!box.children.length) { const d = document.createElement('div'); d.className = 'meta'; d.textContent = '명단에서 찾지 못했어요'; box.appendChild(d); }
+}
+$('mateSearch').addEventListener('input', renderMates);
+$('btnClearMates').onclick = () => { mates.clear(); saveMates(); renderMates(); };
 
 $('btnSend').onclick = () => send(true);
 $('btnSendLoc').onclick = () => send(false);
 $('btnLocate').onclick = async () => { await refreshSchedule(); locate(); };
 $('btnLogout').onclick = () => {
   if (!confirm('로그아웃할까요?')) return;
-  localStorage.removeItem(KEY); localStorage.removeItem(HKEY); me = null; showLogin();
+  localStorage.removeItem(KEY); localStorage.removeItem(HKEY); localStorage.removeItem(MKEY); localStorage.removeItem(RKEY); recent = []; mates.clear(); me = null; showLogin();
 };
 $('btnLogin').onclick = async () => {
   const sid = $('inSid').value.trim(), birth = $('inBirth').value.replace(/\D/g, '');

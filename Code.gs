@@ -11,7 +11,7 @@ const SH_SCHEDULE = '일정';
 const SH_REPORT = '보고';
 const SH_ROSTER = '학생명단';
 const REPORT_HEADERS = ['접수시각', 'ts', '학번', '이름', '일정ID', '일정명', '집합장소',
-  '위도', '경도', '정확도(m)', '거리(m)', '판정', '메모', '사진ID', '썸네일'];
+  '위도', '경도', '정확도(m)', '거리(m)', '판정', '메모', '사진ID', '썸네일', '동행'];
 
 function setup() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -32,7 +32,7 @@ function setup() {
   }
 
   let r = ss.getSheetByName(SH_REPORT) || ss.insertSheet(SH_REPORT);
-  r.getRange('A:O').setNumberFormat('@');
+  r.getRange('A:P').setNumberFormat('@');
   if (r.getLastRow() === 0) { r.appendRow(REPORT_HEADERS); r.setFrozenRows(1); }
   else r.getRange(1, 1, 1, REPORT_HEADERS.length).setValues([REPORT_HEADERS]);
 
@@ -56,7 +56,11 @@ function doPost(e) {
     const b = JSON.parse(e.postData.contents);
     switch (b.action) {
       case 'login': return json_(Object.assign({ ok: true }, checkStudent_(b)));
-      case 'schedule': checkStudent_(b); return json_(Object.assign({ ok: true }, scheduleInfo_()));
+      case 'schedule': {
+        const me = checkStudent_(b);
+        const mates = readRoster_().filter(s => s.sid !== me.sid).map(s => ({ sid: s.sid, name: s.name })); // 동행 선택용 (생년월일 제외)
+        return json_(Object.assign({ ok: true, mates }, scheduleInfo_()));
+      }
       case 'report': return json_(saveReport_(b, checkStudent_(b)));
       case 'admin': checkPin_(b); return json_(adminData_());
       case 'photo': checkPin_(b); return json_(photo_(b.id));
@@ -105,6 +109,12 @@ function saveReport_(b, stu) {
     String(b.memo || '').slice(0, 300), photoId,
     photoId && /^[A-Za-z0-9+\/=]+$/.test(String(b.thumb || '')) ? String(b.thumb).slice(0, 30000) : ''];
 
+  // 같이 있는 친구: 명단에 있는 학번만 "30301 김민준, 30302 이서연" 형태로 저장
+  const roster = readRoster_();
+  const withList = (Array.isArray(b.with) ? b.with : []).map(String).filter((v, i, a) => a.indexOf(v) === i && v !== sid)
+    .map(id => roster.find(s => s.sid === id)).filter(Boolean).slice(0, 30).map(s => s.sid + ' ' + s.name).join(', ');
+  row.push(withList);
+
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try { sheet_(SH_REPORT).appendRow(row); } finally { lock.releaseLock(); }
@@ -118,7 +128,7 @@ function adminData_() {
   const reports = rv.filter(r => r[2]).map(r => ({
     time: r[0], ts: Number(r[1]), sid: r[2], name: r[3], scheduleId: r[4], title: r[5], place: r[6],
     lat: num_(r[7]), lng: num_(r[8]), acc: num_(r[9]), distance: num_(r[10]), verdict: r[11],
-    memo: r[12], photoId: r[13]
+    memo: r[12], photoId: r[13], with: r[15] || ''
   }));
   const roster = readRoster_().map(s => ({ sid: s.sid, name: s.name, cls: s.cls })); // 생년월일은 보내지 않음
   // 학생별 가장 최근 사진의 작은 썸네일만 보냄 (지도·목록 표시용)
