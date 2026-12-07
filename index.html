@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>📍 탐방 위치 인증</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="config.js"></script>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --ink:#1d2230; --sub:#6b7280; --line:#e5e7eb;
+          --blue:#2563eb; --green:#16a34a; --red:#dc2626; --amber:#d97706; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif; }
+  header { position:sticky; top:0; z-index:1000; background:var(--ink); color:#fff;
+           padding:14px 16px; display:flex; align-items:center; justify-content:space-between; }
+  header h1 { font-size:17px; margin:0; }
+  header button { background:none; border:1px solid #fff5; color:#fff; border-radius:8px; padding:4px 10px; font-size:13px; }
+  main { max-width:520px; margin:0 auto; padding:14px 14px 40px; }
+  .card { background:var(--card); border-radius:16px; padding:16px; margin-bottom:12px; box-shadow:0 1px 3px #0001; }
+  .label { font-size:12px; color:var(--sub); margin-bottom:4px; }
+  .title { font-size:20px; font-weight:700; }
+  .meta { font-size:14px; color:var(--sub); margin-top:4px; }
+  .badge { display:inline-block; font-size:12px; font-weight:600; border-radius:99px; padding:2px 9px; margin-left:6px; vertical-align:middle; }
+  .b-now { background:#dcfce7; color:var(--green); } .b-next { background:#fef3c7; color:var(--amber); }
+  .dist { font-size:34px; font-weight:800; margin:6px 0 2px; }
+  .in { color:var(--green); } .out { color:var(--red); }
+  #map { height:220px; border-radius:12px; margin-top:12px; background:#e5e7eb; }
+  input, textarea { width:100%; font-size:16px; padding:12px; border:1px solid var(--line); border-radius:10px; font-family:inherit; }
+  textarea { resize:vertical; min-height:60px; }
+  .field { margin-bottom:10px; }
+  .btn { display:block; width:100%; border:0; border-radius:12px; padding:15px; font-size:16px; font-weight:700; text-align:center; cursor:pointer; }
+  .btn-main { background:var(--blue); color:#fff; } .btn-main:disabled { background:#93a8d8; }
+  .btn-sub { background:#eef2ff; color:var(--blue); margin-top:8px; }
+  .btn-ghost { background:none; color:var(--sub); font-weight:500; font-size:14px; padding:10px; }
+  .photo-pick { border:2px dashed #c7d2fe; background:#f8faff; color:var(--blue); }
+  #preview { display:none; width:100%; border-radius:12px; margin:10px 0; max-height:320px; object-fit:cover; }
+  .msg { padding:12px; border-radius:10px; font-size:14px; margin-top:10px; display:none; }
+  .msg.ok { display:block; background:#dcfce7; color:#14532d; }
+  .msg.err { display:block; background:#fee2e2; color:#7f1d1d; }
+  .msg.info { display:block; background:#e0e7ff; color:#1e3a8a; }
+  .hist { font-size:14px; border-top:1px solid var(--line); padding:8px 0; display:flex; justify-content:space-between; gap:8px; }
+  .hist:first-of-type { border-top:0; }
+  details summary { cursor:pointer; font-weight:600; }
+  .sched { font-size:14px; padding:6px 0; border-top:1px solid var(--line); }
+  .sched.cur { font-weight:700; color:var(--blue); }
+  .note { font-size:12px; color:var(--sub); text-align:center; line-height:1.5; margin-top:16px; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📍 탐방 위치 인증</h1>
+  <button id="btnLogout" class="hidden">학생 변경</button>
+</header>
+
+<main>
+  <!-- 처음 입장 -->
+  <section id="login" class="hidden">
+    <div class="card">
+      <div class="title" style="margin-bottom:12px">처음 한 번만 입력해요</div>
+      <div class="field"><div class="label">입장 코드 (선생님께 받은 코드)</div><input id="inCode" autocomplete="off"></div>
+      <div class="field"><div class="label">학번</div><input id="inSid" inputmode="numeric" placeholder="예: 30315"></div>
+      <div class="field"><div class="label">이름</div><input id="inName" placeholder="예: 홍길동"></div>
+      <button class="btn btn-main" id="btnLogin">시작하기</button>
+      <div class="msg" id="loginMsg"></div>
+    </div>
+  </section>
+
+  <!-- 메인 -->
+  <section id="app" class="hidden">
+    <div class="card">
+      <div class="label" id="who"></div>
+      <div><span class="title" id="sTitle">일정 불러오는 중…</span><span class="badge" id="sBadge"></span></div>
+      <div class="meta" id="sMeta"></div>
+      <div id="distBox" style="margin-top:12px">
+        <div class="label">집합장소까지</div>
+        <div class="dist" id="dist">—</div>
+        <div class="meta" id="distSub">아래 버튼을 눌러 내 위치를 확인하세요</div>
+      </div>
+      <div id="map"></div>
+      <button class="btn btn-sub" id="btnLocate">📡 내 위치 다시 확인</button>
+    </div>
+
+    <div class="card">
+      <div class="title" style="font-size:17px;margin-bottom:10px">인증샷 보내기</div>
+      <label class="btn photo-pick" for="inPhoto">📷 인증샷 찍기</label>
+      <input type="file" id="inPhoto" accept="image/*" capture="user" class="hidden">
+      <img id="preview" alt="미리보기">
+      <div class="field" style="margin-top:10px"><textarea id="inMemo" placeholder="한 줄 메모 (예: 3조 모두 함께 있어요)"></textarea></div>
+      <button class="btn btn-main" id="btnSend">📤 위치 + 인증샷 보고</button>
+      <button class="btn btn-ghost" id="btnSendLoc">사진 없이 위치만 보고하기</button>
+      <div class="msg" id="sendMsg"></div>
+    </div>
+
+    <div class="card">
+      <details>
+        <summary>전체 일정 보기</summary>
+        <div id="schedList" style="margin-top:8px"></div>
+      </details>
+    </div>
+
+    <div class="card">
+      <div class="label">내가 보낸 보고</div>
+      <div id="history"><div class="meta">아직 없어요</div></div>
+    </div>
+
+    <p class="note">이 사이트는 탐방 기간 학생 안전 확인용이에요.<br>보고한 위치와 사진은 인솔 선생님만 볼 수 있고, 탐방이 끝나면 삭제합니다.</p>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const KEY = 'tripcheck_me', HKEY = 'tripcheck_hist';
+let me = null, info = null, cur = null, pos = null, photoB64 = null, map = null, layers = [];
+
+function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+function msg(el, type, text) { el.className = 'msg ' + type; el.textContent = text; }
+
+async function api(action, data) {
+  if (typeof API_URL === 'undefined' || API_URL.startsWith('PASTE')) throw new Error('config.js에 서버 주소를 넣어 주세요');
+  const r = await fetch(API_URL, { method: 'POST', body: JSON.stringify(Object.assign({ action }, data)) });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || '서버 오류');
+  return j;
+}
+
+function haversine(a1, o1, a2, o2) {
+  const R = 6371000, t = Math.PI / 180, da = (a2 - a1) * t, dob = (o2 - o1) * t;
+  const x = Math.sin(da / 2) ** 2 + Math.cos(a1 * t) * Math.cos(a2 * t) * Math.sin(dob / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+const fmtDist = m => m >= 1000 ? (m / 1000).toFixed(m >= 10000 ? 0 : 1) + ' km' : Math.round(m) + ' m';
+
+function getPos() {
+  return new Promise((res, rej) => {
+    if (!navigator.geolocation) return rej(new Error('이 기기는 위치 기능을 지원하지 않아요'));
+    navigator.geolocation.getCurrentPosition(
+      p => res({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }),
+      e => rej(new Error(e.code === 1 ? '위치 권한을 허용해 주세요 (브라우저 설정 → 위치 허용)' : '위치를 잡지 못했어요. 잠시 후 다시 시도해 주세요')),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+  });
+}
+
+/* ---------- 화면 ---------- */
+function showLogin() {
+  $('login').classList.remove('hidden'); $('app').classList.add('hidden'); $('btnLogout').classList.add('hidden');
+  const m = load(KEY, {}); $('inCode').value = m.code || ''; $('inSid').value = m.sid || ''; $('inName').value = m.name || '';
+}
+function showApp() {
+  $('login').classList.add('hidden'); $('app').classList.remove('hidden'); $('btnLogout').classList.remove('hidden');
+  $('who').textContent = me.sid + ' ' + me.name;
+  renderHistory(); refreshSchedule().then(locate);
+}
+
+async function refreshSchedule() {
+  try {
+    info = await api('schedule', { code: me.code });
+    cur = info.schedule.find(s => s.id === info.currentId) || null;
+    renderSchedule();
+  } catch (e) { $('sTitle').textContent = '일정을 불러오지 못했어요'; $('sMeta').textContent = e.message; }
+}
+
+function renderSchedule() {
+  if (!cur) { $('sTitle').textContent = '등록된 일정이 없어요'; $('sMeta').textContent = ''; $('sBadge').className = 'badge'; return; }
+  const live = cur.id <= info.now && info.now <= cur.date + ' ' + cur.end;
+  $('sTitle').textContent = cur.title;
+  $('sBadge').textContent = live ? '진행 중' : '다음 일정';
+  $('sBadge').className = 'badge ' + (live ? 'b-now' : 'b-next');
+  $('sMeta').textContent = `${cur.date.slice(5).replace('-', '/')} ${cur.start}~${cur.end} · 집합: ${cur.place} (반경 ${cur.radius}m)`;
+  const box = $('schedList'); box.textContent = '';
+  info.schedule.forEach(s => {
+    const d = document.createElement('div');
+    d.className = 'sched' + (s.id === cur.id ? ' cur' : '');
+    d.textContent = `${s.date.slice(5).replace('-', '/')} ${s.start}~${s.end}  ${s.title} · ${s.place}`;
+    box.appendChild(d);
+  });
+  drawMap();
+}
+
+function drawMap() {
+  if (!window.L || !cur) return;
+  if (!map) {
+    map = L.map('map', { zoomControl: false, attributionControl: true });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+  }
+  layers.forEach(l => map.removeLayer(l)); layers = [];
+  const meet = [cur.lat, cur.lng];
+  layers.push(L.circle(meet, { radius: cur.radius, color: '#dc2626', weight: 2, fillOpacity: .08 }).addTo(map));
+  layers.push(L.marker(meet).bindTooltip('집합: ' + cur.place).addTo(map));
+  if (pos) {
+    layers.push(L.circleMarker([pos.lat, pos.lng], { radius: 8, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }).bindTooltip('나').addTo(map));
+    map.fitBounds(L.latLngBounds([meet, [pos.lat, pos.lng]]).pad(0.3), { maxZoom: 17 });
+  } else map.setView(meet, 16);
+}
+
+function renderDistance() {
+  if (!pos || !cur) return;
+  const d = haversine(pos.lat, pos.lng, cur.lat, cur.lng), inside = d <= cur.radius;
+  $('dist').textContent = fmtDist(d);
+  $('dist').className = 'dist ' + (inside ? 'in' : 'out');
+  $('distSub').textContent = (inside ? '✅ 집합 반경 안에 있어요' : '⚠️ 집합 반경 밖이에요') + ` · 위치 오차 ±${Math.round(pos.acc)}m`;
+}
+
+async function locate() {
+  $('distSub').textContent = '📡 위치 확인 중…';
+  try { pos = await getPos(); renderDistance(); drawMap(); }
+  catch (e) { $('distSub').textContent = e.message; }
+}
+
+function renderHistory() {
+  const h = load(HKEY, []), box = $('history'); box.textContent = '';
+  if (!h.length) { box.innerHTML = '<div class="meta">아직 없어요</div>'; return; }
+  h.slice(0, 10).forEach(x => {
+    const d = document.createElement('div'); d.className = 'hist';
+    const a = document.createElement('span'); a.textContent = `${x.time.slice(11, 16)} ${x.title || ''}${x.photo ? ' 📷' : ''}`;
+    const b = document.createElement('span'); b.textContent = x.distance == null ? x.verdict : `${fmtDist(x.distance)} · ${x.verdict}`;
+    b.style.color = x.verdict === '반경 안' ? 'var(--green)' : 'var(--red)';
+    d.append(a, b); box.appendChild(d);
+  });
+}
+
+/* ---------- 사진 ---------- */
+async function compress(file) {
+  const url = URL.createObjectURL(file), img = new Image();
+  img.src = url; await img.decode();
+  const max = 1280, s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  URL.revokeObjectURL(url);
+  return c.toDataURL('image/jpeg', 0.75);
+}
+
+$('inPhoto').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const dataUrl = await compress(f);
+    photoB64 = dataUrl.split(',')[1];
+    $('preview').src = dataUrl; $('preview').style.display = 'block';
+  } catch { msg($('sendMsg'), 'err', '사진을 읽지 못했어요. 다시 찍어 주세요'); }
+});
+
+/* ---------- 보고 ---------- */
+async function send(withPhoto) {
+  const box = $('sendMsg');
+  if (withPhoto && !photoB64) { msg(box, 'err', '먼저 📷 인증샷을 찍어 주세요'); return; }
+  const btns = [$('btnSend'), $('btnSendLoc')]; btns.forEach(b => b.disabled = true);
+  msg(box, 'info', '📡 위치 확인 중…');
+  let p = null;
+  try { p = await getPos(); pos = p; renderDistance(); drawMap(); }
+  catch (e) {
+    if (!confirm(e.message + '\n\n위치 없이 보고할까요?')) { msg(box, 'err', e.message); btns.forEach(b => b.disabled = false); return; }
+  }
+  msg(box, 'info', withPhoto ? '📤 사진 올리는 중… (화면을 닫지 마세요)' : '📤 보고 중…');
+  try {
+    const r = await api('report', {
+      code: me.code, sid: me.sid, name: me.name,
+      lat: p && p.lat, lng: p && p.lng, acc: p && p.acc,
+      memo: $('inMemo').value.trim(), photo: withPhoto ? photoB64 : null
+    });
+    const h = load(HKEY, []);
+    h.unshift({ time: r.time, title: r.schedule && r.schedule.title, distance: r.distance, verdict: r.verdict, photo: withPhoto });
+    save(HKEY, h.slice(0, 30)); renderHistory();
+    msg(box, 'ok', `✅ 보고 완료 (${r.time.slice(11, 16)})` + (r.distance != null ? ` · 집합장소까지 ${fmtDist(r.distance)}, ${r.verdict}` : ''));
+    photoB64 = null; $('inPhoto').value = ''; $('preview').style.display = 'none'; $('inMemo').value = '';
+  } catch (e) { msg(box, 'err', '보고 실패: ' + e.message + ' — 다시 눌러 주세요'); }
+  btns.forEach(b => b.disabled = false);
+}
+
+$('btnSend').onclick = () => send(true);
+$('btnSendLoc').onclick = () => send(false);
+$('btnLocate').onclick = async () => { await refreshSchedule(); locate(); };
+$('btnLogout').onclick = () => { me = null; showLogin(); };
+$('btnLogin').onclick = async () => {
+  const m = { code: $('inCode').value.trim(), sid: $('inSid').value.trim(), name: $('inName').value.trim() };
+  if (!m.code || !m.sid || !m.name) { msg($('loginMsg'), 'err', '세 칸을 모두 입력해 주세요'); return; }
+  msg($('loginMsg'), 'info', '확인 중…');
+  try { await api('schedule', { code: m.code }); me = m; save(KEY, m); $('loginMsg').className = 'msg'; showApp(); }
+  catch (e) { msg($('loginMsg'), 'err', e.message); }
+};
+
+me = load(KEY, null);
+if (me && me.code && me.sid && me.name) showApp(); else showLogin();
+</script>
+</body>
+</html>
