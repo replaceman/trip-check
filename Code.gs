@@ -10,6 +10,7 @@ const TZ = 'Asia/Tokyo';
 const SH_SCHEDULE = '일정';
 const SH_REPORT = '보고';
 const SH_ROSTER = '학생명단';
+const SH_CHECK = '도착확인';     // 반별 도착 확인 페이지에서 선생님이 직접 체크한 기록
 const SH_EXCLUDE = '잔류(제외)'; // 탐방에 가지 않는 학생: 로그인·친구 목록·미보고에서 빠짐
 const REPORT_HEADERS = ['접수시각', 'ts', '학번', '이름', '일정ID', '일정명', '집합장소',
   '위도', '경도', '정확도(m)', '거리(m)', '판정', '메모', '사진ID', '썸네일', '동행'];
@@ -69,6 +70,7 @@ function doPost(e) {
       case 'report': return json_(saveReport_(b, checkStudent_(b)));
       case 'admin': checkPin_(b); return json_(adminData_());
       case 'photo': checkPin_(b); return json_(photo_(b.id));
+      case 'setCheck': checkPin_(b); return json_(setCheck_(b));
       default: throw new Error('알 수 없는 요청');
     }
   } catch (err) {
@@ -139,7 +141,32 @@ function adminData_() {
   // 학생별 가장 최근 사진의 작은 썸네일만 보냄 (지도·목록 표시용)
   const thumbs = {};
   rv.forEach(r => { if (r[2] && r[14]) thumbs[r[2]] = r[14]; });
-  return Object.assign({ ok: true, reports, roster, thumbs }, info);
+  return Object.assign({ ok: true, reports, roster, thumbs, checks: readChecks_() }, info);
+}
+
+function checkSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(SH_CHECK);
+  if (!sh) { sh = ss.insertSheet(SH_CHECK); sh.getRange('A:E').setNumberFormat('@'); sh.appendRow(['확인시각', 'ts', '일정ID', '학번', '도착']); sh.setFrozenRows(1); }
+  return sh;
+}
+
+// 선생님이 도착 체크/해제 → 기록을 쌓고, 마지막 기록이 현재 상태
+function setCheck_(b) {
+  const sid = String(b.sid || '').trim(), sched = String(b.scheduleId || '').trim();
+  if (!sid || !sched) throw new Error('학번과 일정이 필요해요');
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try { checkSheet_().appendRow([nowStr_() + ':' + Utilities.formatDate(new Date(), TZ, 'ss'), String(Date.now()), sched, sid, b.on ? '1' : '0']); }
+  finally { lock.releaseLock(); }
+  return { ok: true };
+}
+
+function readChecks_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_CHECK);
+  if (!sh) return [];
+  const last = {};
+  sh.getDataRange().getDisplayValues().slice(1).forEach(r => { if (r[2] && r[3]) last[r[2] + '|' + r[3]] = { time: r[0], ts: Number(r[1]), scheduleId: r[2], sid: r[3], on: r[4] === '1' }; });
+  return Object.values(last);
 }
 
 function photo_(id) {

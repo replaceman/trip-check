@@ -176,6 +176,7 @@
   <header>
     <div class="hrow">
       <h1>학생 위치 현황</h1>
+      <a class="icon-btn" id="toArrival" href="arrival.html" style="width:auto;padding:0 10px;font-size:13px;font-weight:700;text-decoration:none">도착확인</a>
       <button class="icon-btn" id="btnRefresh" aria-label="새로고침">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
       </button>
@@ -317,7 +318,7 @@ async function load() {
   try {
     data = await api('admin');
     if (selected === null) selected = data.currentId || '';
-    fillSelect(); fillClass(); render();
+    fillSelect(); fillClass(); updateArrivalLink(); render();
     $('updated').textContent = (DEMO ? '🧪 예시 화면 (가짜 자료) · ' : '') + '마지막 갱신 ' +
       new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) + ' · 1분마다 자동 갱신';
   } catch (e) {
@@ -348,7 +349,8 @@ function fillClass() {
   if (!list.includes(selClass)) selClass = '';
   sel.value = selClass;
 }
-function setClass(c) { selClass = c; sessionStorage.setItem('tripcheck_cls', c); $('selClass').value = c; render(); }
+function setClass(c) { selClass = c; sessionStorage.setItem('tripcheck_cls', c); $('selClass').value = c; updateArrivalLink(); render(); }
+function updateArrivalLink() { $('toArrival').href = 'arrival.html' + (selClass ? '?cls=' + selClass : '') + (DEMO ? (selClass ? '&' : '?') + 'demo' : ''); }
 
 function renderChips(allLatest) {
   const box = $('chips'); box.textContent = '';
