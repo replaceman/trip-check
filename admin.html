@@ -112,6 +112,9 @@
   .att-btn { height:38px; padding:0 12px; border-radius:12px; border:0; display:flex; align-items:center; gap:6px;
              background:var(--green); color:#fff; font-size:14px; font-weight:800; }
   .att-btn svg { width:17px; height:17px; }
+  .att-btn.bus { background:#f59e0b; }
+  .hrow h1 { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  @media (max-width:400px) { .att-btn { padding:0 9px; font-size:13px; gap:4px; } .att-btn svg { width:15px; height:15px; } .hrow { gap:6px; } .hrow h1 { font-size:16px; } }
   #att { position:fixed; inset:0; z-index:2500; background:#0007; display:flex; align-items:flex-end; justify-content:center;
          opacity:0; pointer-events:none; transition:opacity .2s; }
   #att.show { opacity:1; pointer-events:auto; }
@@ -219,8 +222,9 @@
 <div id="app" class="hidden">
   <header>
     <div class="hrow">
-      <h1>학생 위치 현황</h1>
+      <h1>위치 현황</h1>
       <button class="att-btn" id="btnAtt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M8 12.5l2.8 2.8L16.5 9"/></svg>출석체크</button>
+      <button class="att-btn bus" id="btnBus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="16" height="14" rx="3"/><path d="M4 11h16M8 17.5v2.5M16 17.5v2.5"/><circle cx="8" cy="14.3" r=".6" fill="currentColor"/><circle cx="16" cy="14.3" r=".6" fill="currentColor"/></svg>탑승확인</button>
       <button class="icon-btn" id="btnRefresh" aria-label="새로고침">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
       </button>
@@ -335,7 +339,7 @@ function demoData() {
     { id: '2026-12-08 13:00', date: '2026-12-08', start: '13:00', end: '16:00', title: '오사카성', place: '오사카성 공원 입구', lat: 34.6873, lng: 135.5262, radius: 200 },
     { id: '2026-12-08 17:00', date: '2026-12-08', start: '17:00', end: '20:00', title: '도톤보리 자유시간', place: '글리코 사인 앞', lat: 34.6687, lng: 135.5013, radius: 150 }];
   const names = ['김민준','이서연','박지호','최하은','정도윤','강서준','조유나','윤시우','장예린','임하준','한지민','오승우','서지아','신우진','권나윤','황민재','안수아','송태윤'];
-  const roster = names.map((n, i) => ({ sid: '3' + [1, 2, 3][i % 3] + String(Math.floor(i / 3) + 1).padStart(2, '0'), name: n, cls: '' }));
+  const roster = names.map((n, i) => ({ sid: '3' + [1, 2, 3][i % 3] + String(Math.floor(i / 3) + 1).padStart(2, '0'), name: n, cls: '', bus: String([1, 2, 3][i % 3]) }));
   const s0 = sched[0], reports = [], thumbs = {};
   const offs = [[.0004,.0003],[-.0006,.0005],[.0009,-.0004],[.0002,-.0008],[-.0003,-.0002],[.0045,.006],[.0007,.0009],[-.0011,.0002],
                 [.0001,.0012],[-.002,-.0035],[.0005,-.0002],[-.0008,-.0007],[.0003,.0006],[null,null]];
@@ -518,12 +522,20 @@ function itemEl(r) {
 }
 
 /* ---------- 출석체크 팝업: 반 고르기 → 명렬 체크 (현재 일정 기준, 누른 시각 자동 기록) ---------- */
-let attCls = '', attErr = '';
+let attCls = '', attErr = '', attMode = 'att';  // att: 반별 출석체크, bus: 호차별 탑승확인
+const MODE = {
+  att: { label: '출석체크', unit: '반', group: s => clsOf(s.sid), key: id => id, done: '출석' },
+  bus: { label: '탑승확인', unit: '호차', group: s => s.bus || '', key: id => 'bus|' + id, done: '탑승' }
+};
 CheckQ.init({ api, getData: () => data,
   onChange: () => { if (!CheckQ.pending()) attErr = ''; if ($('att').classList.contains('show')) renderAtt(); },
   onError: e => { attErr = '저장 실패: ' + e.message + ' — 자동으로 다시 저장해요'; renderAtt(); } });
 function attSchedule() { return data && (data.schedule.find(s => s.id === data.currentId) || null); }
 function attStatus(s, sched) {
+  if (attMode === 'bus') {   // 탑승은 선생님이 직접 확인한 것만
+    const c = CheckQ.state(MODE.bus.key(sched.id), s.sid, data._reqAt);
+    return c && c.on ? { k: 'ok', text: '🚌 탑승 확인' + (c.time ? ' ' + c.time.slice(11, 16) : '') } : { k: 'none', text: `${clsOf(s.sid)}반 · 아직 탑승 확인 안 됨` };
+  }
   const chk = CheckQ.state(sched.id, s.sid, data._reqAt);
   const rows = data.reports.filter(r => r.scheduleId === sched.id);
   const rep = rows.filter(r => r.sid === s.sid).sort((a, b) => b.ts - a.ts)[0];
@@ -535,7 +547,7 @@ function attStatus(s, sched) {
   if (w) return { k: 'with', text: `👥 ${w.name} 일행으로 보고됨` };
   return { k: 'none', text: '아직 확인 안 됨' };
 }
-function openAtt() { attCls = ''; $('att').classList.add('show'); document.body.style.overflow = 'hidden'; renderAtt(); }
+function openAtt(mode) { attMode = mode || 'att'; attCls = ''; $('att').classList.add('show'); document.body.style.overflow = 'hidden'; renderAtt(); }
 function closeAtt() { $('att').classList.remove('show'); document.body.style.overflow = ''; }
 function renderAtt() {
   const sched = attSchedule(), body = $('attBody'); body.textContent = '';
@@ -546,25 +558,27 @@ function renderAtt() {
   $('attSub').textContent = attErr ? '⚠️ ' + attErr : n ? `💾 저장 중… (${n}명)` :
     `${live ? '진행 중' : '다음 일정'} · ${sched.date.slice(5).replace('-', '/')} ${sched.start}~${sched.end} · 체크하면 지금 시각(일본 ${nowT})으로 기록돼요`;
   $('attBack').classList.toggle('hidden', !attCls);
-  const classes = [...new Set(data.roster.map(s => clsOf(s.sid)))].sort((a, b) => (Number(a) || 99) - (Number(b) || 99));
+  const M = MODE[attMode];
+  const classes = [...new Set(data.roster.map(M.group).filter(Boolean))].sort((a, b) => (Number(a) || 99) - (Number(b) || 99));
   if (!attCls) {
-    $('attTitle').textContent = `출석체크 · ${sched.title}`;
+    $('attTitle').textContent = `${M.label} · ${sched.title}`;
+    if (!classes.length) { body.innerHTML = `<div class="empty">학생명단에 ${M.unit} 정보가 없어요</div>`; return; }
     const grid = document.createElement('div'); grid.className = 'cls-grid';
     classes.forEach(c => {
-      const st = data.roster.filter(s => clsOf(s.sid) === c), ok = st.filter(s => attStatus(s, sched).k === 'ok').length;
+      const st = data.roster.filter(s => M.group(s) === c), ok = st.filter(s => attStatus(s, sched).k === 'ok').length;
       const b = document.createElement('button'); b.className = 'cls-btn';
-      b.innerHTML = `<b>${esc(c)}반</b><span>${ok} / ${st.length}명 출석</span><div class="bar"><i style="width:${st.length ? ok / st.length * 100 : 0}%"></i></div>`;
+      b.innerHTML = `<b>${esc(c)}${M.unit}</b><span>${ok} / ${st.length}명 ${M.done}</span><div class="bar"><i style="width:${st.length ? ok / st.length * 100 : 0}%"></i></div>`;
       b.onclick = () => { attCls = c; renderAtt(); body.scrollTop = 0; };
       grid.appendChild(b);
     });
     body.appendChild(grid);
     return;
   }
-  $('attTitle').textContent = `${attCls}반 출석체크 · ${sched.title}`;
-  const st = data.roster.filter(s => clsOf(s.sid) === attCls).sort((a, b) => a.sid.localeCompare(b.sid)).map(s => ({ s, st: attStatus(s, sched) }));
+  $('attTitle').textContent = `${attCls}${M.unit} ${M.label} · ${sched.title}`;
+  const st = data.roster.filter(s => M.group(s) === attCls).sort((a, b) => a.sid.localeCompare(b.sid)).map(s => ({ s, st: attStatus(s, sched) }));
   const ok = st.filter(x => x.st.k === 'ok').length;
   const sum = document.createElement('div'); sum.className = 'att-sum';
-  sum.innerHTML = `<b>${ok}</b><span>/ ${st.length}명 출석 · 미확인 ${st.length - ok}명</span>`;
+  sum.innerHTML = `<b>${ok}</b><span>/ ${st.length}명 ${M.done} · 미확인 ${st.length - ok}명</span>`;
   body.appendChild(sum);
   const list = document.createElement('div'); list.className = 'att-list';
   st.forEach(({ s, st }) => {
@@ -573,12 +587,13 @@ function renderAtt() {
     el.innerHTML = `<div class="av2">${t ? `<img src="${t}" alt="">` : esc(s.name.slice(-2, -1) || s.name[0])}</div>
       <div class="mid"><div class="nm">${esc(s.name)}<small>${esc(s.sid)}</small></div><div class="st">${esc(st.text)}</div></div>
       <div class="cbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>`;
-    el.onclick = () => CheckQ.toggle(sched.id, s.sid, st.k !== 'ok');
+    el.onclick = () => CheckQ.toggle(M.key(sched.id), s.sid, st.k !== 'ok');
     list.appendChild(el);
   });
   body.appendChild(list);
 }
-$('btnAtt').onclick = () => { if (data) openAtt(); };
+$('btnAtt').onclick = () => { if (data) openAtt('att'); };
+$('btnBus').onclick = () => { if (data) openAtt('bus'); };
 $('attClose').onclick = closeAtt;
 $('attBack').onclick = () => { attCls = ''; renderAtt(); };
 $('att').onclick = e => { if (e.target === $('att')) closeAtt(); };

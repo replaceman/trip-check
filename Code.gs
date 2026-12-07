@@ -39,9 +39,9 @@ function setup() {
   else r.getRange(1, 1, 1, REPORT_HEADERS.length).setValues([REPORT_HEADERS]);
 
   let st = ss.getSheetByName(SH_ROSTER) || ss.insertSheet(SH_ROSTER);
-  st.getRange('A:D').setNumberFormat('@');
-  if (st.getLastRow() === 0) { st.appendRow(['학번', '이름', '생년월일', '반(비우면 학번에서 자동)']); st.setFrozenRows(1); }
-  else if (!st.getRange('C1').getValue()) st.getRange('C1').setValue('생년월일');
+  st.getRange('A:E').setNumberFormat('@');
+  if (st.getLastRow() === 0) { st.appendRow(['학번', '이름', '생년월일', '반(비우면 학번에서 자동)', '호차']); st.setFrozenRows(1); }
+  else { if (!st.getRange('C1').getValue()) st.getRange('C1').setValue('생년월일'); if (!st.getRange('E1').getValue()) st.getRange('E1').setValue('호차'); }
 
   let ex = ss.getSheetByName(SH_EXCLUDE) || ss.insertSheet(SH_EXCLUDE);
   ex.getRange('A:C').setNumberFormat('@');
@@ -138,7 +138,7 @@ function adminData_() {
     lat: num_(r[7]), lng: num_(r[8]), acc: num_(r[9]), distance: num_(r[10]), verdict: r[11],
     memo: r[12], photoId: r[13], with: r[15] || ''
   }));
-  const roster = readRoster_().map(s => ({ sid: s.sid, name: s.name, cls: s.cls })); // 생년월일은 보내지 않음
+  const roster = readRoster_().map(s => ({ sid: s.sid, name: s.name, cls: s.cls, bus: s.bus })); // 생년월일은 보내지 않음
   // 학생별 가장 최근 사진의 작은 썸네일만 보냄 (지도·목록 표시용)
   const thumbs = {};
   rv.forEach(r => { if (r[2] && r[14]) thumbs[r[2]] = r[14]; });
@@ -238,7 +238,7 @@ function haversine_(a1, o1, a2, o2) {
 function readRoster_() {
   const ex = readExclude_();
   return sheet_(SH_ROSTER).getDataRange().getDisplayValues().slice(1)
-    .filter(r => r[0]).map(r => ({ sid: String(r[0]).trim(), name: String(r[1]).trim(), birth: birth6_(r[2]), cls: String(r[3] || '').replace(/[^0-9A-Za-z가-힣]/g, '').replace(/반$/, '') }))
+    .filter(r => r[0]).map(r => ({ sid: String(r[0]).trim(), name: String(r[1]).trim(), birth: birth6_(r[2]), cls: String(r[3] || '').replace(/[^0-9A-Za-z가-힣]/g, '').replace(/반$/, ''), bus: String(r[4] || '').replace(/\D/g, '') }))
     .filter(s => !ex.some(e => e.sid ? e.sid === s.sid : (e.name === s.name && (!e.cls || e.cls === clsFromSid_(s)))));
 }
 
@@ -288,7 +288,9 @@ function checkPin_(b) {
 
 // 시트가 '2026-12-08 08:30'을 '2026-12-08 8:30'이나 날짜로 바꿔 놓아도 일정ID를 같은 모양으로 맞춤
 function normId_(v) {
-  const s = String(v || ''), d = s.match(/\d+/g) || [];
+  const s0 = String(v || ''), bar = s0.lastIndexOf('|');
+  if (bar >= 0) return s0.slice(0, bar + 1) + normId_(s0.slice(bar + 1)); // 'bus|2026-12-08 08:30' 같은 접두어 유지
+  const s = s0, d = s.match(/\d+/g) || [];
   if (d.length < 5) return s;
   let h = Number(d[3]);
   if (/오후|PM/i.test(s) && h < 12) h += 12;
