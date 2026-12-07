@@ -188,7 +188,7 @@ function statusOf(s, rows, withMap, checks) {
   const chk = key in pending ? { on: pending[key] } : checks[s.sid];
   const rep = rows.filter(r => r.sid === s.sid).sort((a, b) => b.ts - a.ts)[0];
   if (chk && chk.on) return { k: 'ok', text: '✅ 선생님 확인' + (chk.time ? ' ' + chk.time.slice(11, 16) : ''), rep, manual: true };
-  if (chk && chk.on === false) return { k: 'none', text: '선생님이 확인 해제' + (rep ? ` · 마지막 보고 ${rep.time.slice(11, 16)}` : ''), rep };
+  if (chk && chk.on === false) return { k: 'none', text: rep ? `보고 ${rep.time.slice(11, 16)} · ${rep.verdict}` : '아직 확인 안 됨', rep };
   if (rep && rep.verdict === '반경 안') return { k: 'ok', text: `📷 반경 안 보고 ${rep.time.slice(11, 16)} · ${fmtDist(rep.distance)}`, rep };
   if (rep) return { k: 'out', text: `⚠️ ${rep.verdict} ${fmtDist(rep.distance)} · ${rep.time.slice(11, 16)}`, rep };
   if (withMap[s.sid]) return { k: 'with', text: `👥 ${withMap[s.sid]} 일행으로 보고됨`, rep };

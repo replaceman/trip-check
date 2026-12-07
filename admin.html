@@ -102,6 +102,49 @@
   /* ---------- cards / list ---------- */
   .card { background:var(--card); border-radius:var(--r); padding:14px; margin-bottom:12px; box-shadow:var(--shadow); }
   .missing { font-size:14px; line-height:1.7; }
+  .miss-head { display:flex; align-items:center; justify-content:space-between; width:100%; border:0; background:none; padding:0;
+               font-size:15px; font-weight:700; color:var(--ink); cursor:pointer; text-align:left; }
+  .miss-head .arrow { transition:transform .2s; color:var(--sub); }
+  .miss-head.open .arrow { transform:rotate(180deg); }
+  .miss-body { margin-top:10px; font-size:14px; line-height:1.8; }
+  /* 출석체크 팝업 */
+  .att-btn { height:38px; padding:0 12px; border-radius:12px; border:0; display:flex; align-items:center; gap:6px;
+             background:var(--green); color:#fff; font-size:14px; font-weight:800; }
+  .att-btn svg { width:17px; height:17px; }
+  #att { position:fixed; inset:0; z-index:2500; background:#0007; display:flex; align-items:flex-end; justify-content:center;
+         opacity:0; pointer-events:none; transition:opacity .2s; }
+  #att.show { opacity:1; pointer-events:auto; }
+  .sheet { width:100%; max-width:560px; max-height:92vh; background:var(--bg); border-radius:20px 20px 0 0; display:flex; flex-direction:column;
+           transform:translateY(30px); transition:transform .2s; overflow:hidden; }
+  #att.show .sheet { transform:none; }
+  .sheet-hd { background:var(--card); padding:14px 16px 12px; border-bottom:1px solid var(--line); }
+  .sheet-hd .r1 { display:flex; align-items:center; gap:8px; }
+  .sheet-hd h3 { flex:1; margin:0; font-size:18px; font-weight:800; }
+  .sheet-hd .sub { font-size:13px; color:var(--sub); margin-top:4px; }
+  .x-btn { width:36px; height:36px; border:0; border-radius:10px; background:#f3f4f6; font-size:18px; }
+  .sheet-body { overflow:auto; padding:12px 12px calc(20px + env(safe-area-inset-bottom)); }
+  .cls-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
+  .cls-btn { border:0; background:var(--card); border-radius:16px; padding:16px; text-align:left; box-shadow:var(--shadow); }
+  .cls-btn b { display:block; font-size:22px; font-weight:800; }
+  .cls-btn span { font-size:13px; color:var(--sub); }
+  .cls-btn .bar { height:6px; border-radius:4px; background:#e5e7eb; margin-top:8px; overflow:hidden; }
+  .cls-btn .bar i { display:block; height:100%; background:var(--green); }
+  .att-sum { display:flex; align-items:baseline; gap:6px; margin:2px 4px 10px; }
+  .att-sum b { font-size:30px; font-weight:800; } .att-sum span { color:var(--sub); font-weight:700; }
+  .att-list { background:var(--card); border-radius:var(--r); box-shadow:var(--shadow); overflow:hidden; }
+  .arow { display:flex; align-items:center; gap:12px; padding:11px 14px; border-top:1px solid var(--line); cursor:pointer; user-select:none; }
+  .arow:first-child { border-top:0; }
+  .arow .av2 { flex:none; width:40px; height:40px; border-radius:50%; border:3px solid #e5e7eb; background:#f3f4f6; overflow:hidden;
+               display:grid; place-items:center; font-weight:800; color:#6b7280; }
+  .arow .av2 img { width:100%; height:100%; object-fit:cover; }
+  .arow .mid { flex:1; min-width:0; }
+  .arow .nm { font-weight:800; font-size:16px; } .arow .nm small { color:var(--sub); font-weight:600; font-size:12.5px; margin-left:4px; }
+  .arow .st { font-size:12.5px; color:var(--sub); margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .cbox { flex:none; width:42px; height:42px; border-radius:12px; border:2px solid #d1d5db; display:grid; place-items:center; background:#fff; transition:all .15s; }
+  .cbox svg { width:22px; height:22px; color:#fff; opacity:0; }
+  .arow.ok .cbox { background:var(--green); border-color:var(--green); } .arow.ok .cbox svg { opacity:1; }
+  .arow.ok .av2 { border-color:var(--green); } .arow.out .av2 { border-color:var(--red); } .arow.with .av2 { border-color:#a78bfa; }
+  .arow.busy { opacity:.5; pointer-events:none; }
   .missing b { color:var(--amber); }
   .listhead { display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; }
   .listhead b { font-size:15px; }
@@ -176,7 +219,7 @@
   <header>
     <div class="hrow">
       <h1>학생 위치 현황</h1>
-      <a class="icon-btn" id="toArrival" href="arrival.html" style="width:auto;padding:0 10px;font-size:13px;font-weight:700;text-decoration:none">도착확인</a>
+      <button class="att-btn" id="btnAtt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M8 12.5l2.8 2.8L16.5 9"/></svg>출석체크</button>
       <button class="icon-btn" id="btnRefresh" aria-label="새로고침">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
       </button>
@@ -215,7 +258,10 @@
       <span><i class="lg" style="background:#2563eb22;border:2px solid var(--blue)"></i>집합장소</span>
     </div>
 
-    <div class="card hidden" id="missingCard"><div class="missing" id="missing"></div></div>
+    <div class="card hidden" id="missingCard">
+      <button class="miss-head" id="missHead"><span id="missTitle">미보고</span><span class="arrow">▾</span></button>
+      <div class="miss-body hidden" id="missing"></div>
+    </div>
 
     <div class="card">
       <div class="listhead">
@@ -225,6 +271,20 @@
       <div id="list"></div>
     </div>
   </main>
+</div>
+
+<div id="att" role="dialog" aria-label="출석체크">
+  <div class="sheet">
+    <div class="sheet-hd">
+      <div class="r1">
+        <button class="x-btn hidden" id="attBack" aria-label="반 선택으로">‹</button>
+        <h3 id="attTitle">출석체크</h3>
+        <button class="x-btn" id="attClose" aria-label="닫기">✕</button>
+      </div>
+      <div class="sub" id="attSub"></div>
+    </div>
+    <div class="sheet-body" id="attBody"></div>
+  </div>
 </div>
 
 <div id="lightbox" role="dialog" aria-label="인증샷">
@@ -318,7 +378,7 @@ async function load() {
   try {
     data = await api('admin');
     if (selected === null) selected = data.currentId || '';
-    fillSelect(); fillClass(); updateArrivalLink(); render();
+    fillSelect(); fillClass(); render(); if ($('att').classList.contains('show')) renderAtt();
     $('updated').textContent = (DEMO ? '🧪 예시 화면 (가짜 자료) · ' : '') + '마지막 갱신 ' +
       new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) + ' · 1분마다 자동 갱신';
   } catch (e) {
@@ -349,8 +409,7 @@ function fillClass() {
   if (!list.includes(selClass)) selClass = '';
   sel.value = selClass;
 }
-function setClass(c) { selClass = c; sessionStorage.setItem('tripcheck_cls', c); $('selClass').value = c; updateArrivalLink(); render(); }
-function updateArrivalLink() { $('toArrival').href = 'arrival.html' + (selClass ? '?cls=' + selClass : '') + (DEMO ? (selClass ? '&' : '?') + 'demo' : ''); }
+function setClass(c) { selClass = c; sessionStorage.setItem('tripcheck_cls', c); $('selClass').value = c; render(); }
 
 function renderChips(allLatest) {
   const box = $('chips'); box.textContent = '';
@@ -398,8 +457,8 @@ function render() {
     const seenWith = {};
     lat.forEach(r => withOf(r).forEach(w => { (seenWith[w.sid] = seenWith[w.sid] || []).push(r.name); }));
     const withCnt = miss.filter(s => seenWith[s.sid]).length;
-    $('missing').innerHTML = `<b>미보고 ${miss.length}명</b>${withCnt ? ` <span class="w">(그중 ${withCnt}명은 친구와 함께 확인)</span>` : ''} · ` +
-      (miss.map(s => esc(s.sid + ' ' + s.name) + (seenWith[s.sid] ? `<span class="w"> (👥${esc(seenWith[s.sid][0])} 일행)</span>` : '')).join(', ') || '없음 🎉');
+    $('missTitle').innerHTML = `미보고 ${miss.length}명${withCnt ? ` <span class="w">(그중 ${withCnt}명 친구 일행)</span>` : ''}`;
+    $('missing').innerHTML = (miss.map(s => esc(s.sid + ' ' + s.name) + (seenWith[s.sid] ? `<span class="w"> (👥${esc(seenWith[s.sid][0])} 일행)</span>` : '')).join(', ') || '없음 🎉');
   } else { $('nMiss').textContent = '–'; $('missingCard').classList.add('hidden'); }
 
   drawMap(sched, lat);
@@ -452,6 +511,78 @@ function itemEl(r) {
   } else el.querySelector('.av').onclick = () => openPhoto(r);
   return el;
 }
+
+/* ---------- 출석체크 팝업: 반 고르기 → 명렬 체크 (현재 일정 기준, 누른 시각 자동 기록) ---------- */
+let attCls = '';
+const attPending = {};
+function attSchedule() { return data && (data.schedule.find(s => s.id === data.currentId) || null); }
+function attStatus(s, sched) {
+  const key = sched.id + '|' + s.sid;
+  const chk = key in attPending ? { on: attPending[key] } : (data.checks || []).find(c => c.scheduleId === sched.id && c.sid === s.sid);
+  const rows = data.reports.filter(r => r.scheduleId === sched.id);
+  const rep = rows.filter(r => r.sid === s.sid).sort((a, b) => b.ts - a.ts)[0];
+  if (chk && chk.on) return { k: 'ok', text: '✅ 출석 체크' + (chk.time ? ' ' + chk.time.slice(11, 16) : '') };
+  if (chk && chk.on === false) return { k: 'none', text: rep ? `보고 ${rep.time.slice(11, 16)} · ${rep.verdict}` : '아직 확인 안 됨' };
+  if (rep && rep.verdict === '반경 안') return { k: 'ok', text: `📷 반경 안 보고 ${rep.time.slice(11, 16)} (자동)` };
+  if (rep) return { k: 'out', text: `⚠️ ${rep.verdict} ${fmtDist(rep.distance)} · ${rep.time.slice(11, 16)}` };
+  const w = rows.find(r => withOf(r).some(x => x.sid === s.sid));
+  if (w) return { k: 'with', text: `👥 ${w.name} 일행으로 보고됨` };
+  return { k: 'none', text: '아직 확인 안 됨' };
+}
+function openAtt() { attCls = ''; $('att').classList.add('show'); document.body.style.overflow = 'hidden'; renderAtt(); }
+function closeAtt() { $('att').classList.remove('show'); document.body.style.overflow = ''; }
+function renderAtt() {
+  const sched = attSchedule(), body = $('attBody'); body.textContent = '';
+  if (!data || !sched) { $('attTitle').textContent = '출석체크'; $('attSub').textContent = '등록된 일정이 없어요'; return; }
+  const live = sched.id <= data.now && data.now <= sched.date + ' ' + sched.end;
+  const nowT = new Date(Date.now() + 9 * 3600000).toISOString().slice(11, 16);
+  $('attSub').textContent = `${live ? '진행 중' : '다음 일정'} · ${sched.date.slice(5).replace('-', '/')} ${sched.start}~${sched.end} · 체크하면 지금 시각(일본 ${nowT})으로 기록돼요`;
+  $('attBack').classList.toggle('hidden', !attCls);
+  const classes = [...new Set(data.roster.map(s => clsOf(s.sid)))].sort((a, b) => (Number(a) || 99) - (Number(b) || 99));
+  if (!attCls) {
+    $('attTitle').textContent = `출석체크 · ${sched.title}`;
+    const grid = document.createElement('div'); grid.className = 'cls-grid';
+    classes.forEach(c => {
+      const st = data.roster.filter(s => clsOf(s.sid) === c), ok = st.filter(s => attStatus(s, sched).k === 'ok').length;
+      const b = document.createElement('button'); b.className = 'cls-btn';
+      b.innerHTML = `<b>${esc(c)}반</b><span>${ok} / ${st.length}명 출석</span><div class="bar"><i style="width:${st.length ? ok / st.length * 100 : 0}%"></i></div>`;
+      b.onclick = () => { attCls = c; renderAtt(); body.scrollTop = 0; };
+      grid.appendChild(b);
+    });
+    body.appendChild(grid);
+    return;
+  }
+  $('attTitle').textContent = `${attCls}반 출석체크 · ${sched.title}`;
+  const st = data.roster.filter(s => clsOf(s.sid) === attCls).sort((a, b) => a.sid.localeCompare(b.sid)).map(s => ({ s, st: attStatus(s, sched) }));
+  const ok = st.filter(x => x.st.k === 'ok').length;
+  const sum = document.createElement('div'); sum.className = 'att-sum';
+  sum.innerHTML = `<b>${ok}</b><span>/ ${st.length}명 출석 · 미확인 ${st.length - ok}명</span>`;
+  body.appendChild(sum);
+  const list = document.createElement('div'); list.className = 'att-list';
+  st.forEach(({ s, st }) => {
+    const t = thumbOf(s.sid);
+    const el = document.createElement('div'); el.className = 'arow ' + st.k;
+    el.innerHTML = `<div class="av2">${t ? `<img src="${t}" alt="">` : esc(s.name.slice(-2, -1) || s.name[0])}</div>
+      <div class="mid"><div class="nm">${esc(s.name)}<small>${esc(s.sid)}</small></div><div class="st">${esc(st.text)}</div></div>
+      <div class="cbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>`;
+    el.onclick = async () => {
+      const key = sched.id + '|' + s.sid, on = st.k !== 'ok';
+      attPending[key] = on; renderAtt();
+      try {
+        await api('setCheck', { scheduleId: sched.id, sid: s.sid, on });
+        if (DEMO) { data.checks = (data.checks || []).filter(c => !(c.scheduleId === sched.id && c.sid === s.sid)); data.checks.push({ scheduleId: sched.id, sid: s.sid, on, time: '2026-12-08 ' + new Date(Date.now() + 9 * 3600000).toISOString().slice(11, 19) }); delete attPending[key]; renderAtt(); }
+        else { await load(); delete attPending[key]; renderAtt(); }
+      } catch (e) { delete attPending[key]; renderAtt(); $('attSub').textContent = '⚠️ 저장 실패: ' + e.message; }
+    };
+    list.appendChild(el);
+  });
+  body.appendChild(list);
+}
+$('btnAtt').onclick = () => { if (data) openAtt(); };
+$('attClose').onclick = closeAtt;
+$('attBack').onclick = () => { attCls = ''; renderAtt(); };
+$('att').onclick = e => { if (e.target === $('att')) closeAtt(); };
+$('missHead').onclick = () => { $('missHead').classList.toggle('open'); $('missing').classList.toggle('hidden'); };
 
 /* ---------- 사진 팝업: 누르면 크게, 다시 누르면 닫힘 ---------- */
 async function openPhoto(r) {
