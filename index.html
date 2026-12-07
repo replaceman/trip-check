@@ -112,7 +112,7 @@
 <script>
 const $ = id => document.getElementById(id);
 const KEY = 'tripcheck_me', HKEY = 'tripcheck_hist';
-let me = null, info = null, cur = null, pos = null, photoB64 = null, map = null, layers = [];
+let me = null, info = null, cur = null, pos = null, photoB64 = null, thumbB64 = null, map = null, layers = [];
 
 function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }
 function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
@@ -232,6 +232,11 @@ async function compress(file) {
   const c = document.createElement('canvas');
   c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  // 지도·목록용 정사각형 썸네일 (96px)
+  const t = document.createElement('canvas'); t.width = t.height = 96;
+  const side = Math.min(img.naturalWidth, img.naturalHeight);
+  t.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 96, 96);
+  thumbB64 = t.toDataURL('image/jpeg', 0.7).split(',')[1];
   URL.revokeObjectURL(url);
   return c.toDataURL('image/jpeg', 0.75);
 }
@@ -261,7 +266,7 @@ async function send(withPhoto) {
     const r = await api('report', {
       sid: me.sid, birth: me.birth,
       lat: p && p.lat, lng: p && p.lng, acc: p && p.acc,
-      memo: $('inMemo').value.trim(), photo: withPhoto ? photoB64 : null
+      memo: $('inMemo').value.trim(), photo: withPhoto ? photoB64 : null, thumb: withPhoto ? thumbB64 : null
     });
     const h = load(HKEY, []);
     h.unshift({ time: r.time, title: r.schedule && r.schedule.title, distance: r.distance, verdict: r.verdict, photo: withPhoto });

@@ -11,7 +11,7 @@ const SH_SCHEDULE = '일정';
 const SH_REPORT = '보고';
 const SH_ROSTER = '학생명단';
 const REPORT_HEADERS = ['접수시각', 'ts', '학번', '이름', '일정ID', '일정명', '집합장소',
-  '위도', '경도', '정확도(m)', '거리(m)', '판정', '메모', '사진ID'];
+  '위도', '경도', '정확도(m)', '거리(m)', '판정', '메모', '사진ID', '썸네일'];
 
 function setup() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -32,11 +32,9 @@ function setup() {
   }
 
   let r = ss.getSheetByName(SH_REPORT) || ss.insertSheet(SH_REPORT);
-  if (r.getLastRow() === 0) {
-    r.getRange('A:N').setNumberFormat('@');
-    r.appendRow(REPORT_HEADERS);
-    r.setFrozenRows(1);
-  }
+  r.getRange('A:O').setNumberFormat('@');
+  if (r.getLastRow() === 0) { r.appendRow(REPORT_HEADERS); r.setFrozenRows(1); }
+  else r.getRange(1, 1, 1, REPORT_HEADERS.length).setValues([REPORT_HEADERS]);
 
   let st = ss.getSheetByName(SH_ROSTER) || ss.insertSheet(SH_ROSTER);
   st.getRange('A:D').setNumberFormat('@');
@@ -104,7 +102,8 @@ function saveReport_(b, stu) {
     cur ? cur.id : '', cur ? cur.title : '', cur ? cur.place : '',
     lat === null ? '' : String(lat), lng === null ? '' : String(lng),
     acc === null ? '' : String(Math.round(acc)), String(dist), verdict,
-    String(b.memo || '').slice(0, 300), photoId];
+    String(b.memo || '').slice(0, 300), photoId,
+    photoId && /^[A-Za-z0-9+\/=]+$/.test(String(b.thumb || '')) ? String(b.thumb).slice(0, 30000) : ''];
 
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -122,7 +121,10 @@ function adminData_() {
     memo: r[12], photoId: r[13]
   }));
   const roster = readRoster_().map(s => ({ sid: s.sid, name: s.name, cls: s.cls })); // 생년월일은 보내지 않음
-  return Object.assign({ ok: true, reports, roster }, info);
+  // 학생별 가장 최근 사진의 작은 썸네일만 보냄 (지도·목록 표시용)
+  const thumbs = {};
+  rv.forEach(r => { if (r[2] && r[14]) thumbs[r[2]] = r[14]; });
+  return Object.assign({ ok: true, reports, roster, thumbs }, info);
 }
 
 function photo_(id) {

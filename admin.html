@@ -4,127 +4,243 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#111827">
 <title>인솔 교사 현황판</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="config.js"></script>
 <style>
-  :root { --bg:#f4f5f7; --card:#fff; --ink:#1d2230; --sub:#6b7280; --line:#e5e7eb;
-          --blue:#2563eb; --green:#16a34a; --red:#dc2626; --amber:#d97706; }
-  * { box-sizing:border-box; }
+  :root {
+    --bg:#f3f4f6; --card:#fff; --ink:#111827; --sub:#6b7280; --line:#e5e7eb;
+    --blue:#2563eb; --green:#16a34a; --red:#ef4444; --amber:#d97706; --yellow:#facc15;
+    --r:16px; --shadow:0 1px 2px #0000000d, 0 4px 14px #0000000f;
+  }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   body { margin:0; background:var(--bg); color:var(--ink);
-         font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif; }
-  header { position:sticky; top:0; z-index:1000; background:var(--ink); color:#fff; padding:12px 14px; }
-  header .row { display:flex; gap:8px; align-items:center; }
-  header h1 { font-size:16px; margin:0; flex:1; white-space:nowrap; }
-  header .row2 { display:flex; gap:8px; margin-top:8px; }
-  header .row2 select { flex:1; min-width:0; }
-  header .row2 #selClass { flex:0 0 32%; }
-  .chips { display:flex; gap:6px; overflow-x:auto; padding:2px 0 10px; -webkit-overflow-scrolling:touch; }
-  .chip { flex:none; border:1px solid var(--line); background:var(--card); border-radius:12px; padding:7px 10px; font-size:13px; text-align:center; cursor:pointer; line-height:1.35; }
-  .chip b { display:block; font-size:14px; }
-  .chip .o { color:var(--red); } .chip .m { color:var(--amber); }
-  .chip.on { border-color:var(--blue); background:#eef2ff; }
-  .empty { text-align:center; color:var(--sub); font-size:14px; padding:30px 10px; }
-  .cls { font-size:12px; color:var(--sub); font-weight:500; margin-left:4px; }
-  header select, header button { font-size:14px; border-radius:8px; border:0; padding:7px 9px; }
-  header button { background:var(--blue); color:#fff; font-weight:600; }
-  #updated { font-size:12px; opacity:.7; margin-top:6px; }
-  main { max-width:900px; margin:0 auto; padding:12px 12px 40px; }
-  .card { background:var(--card); border-radius:14px; padding:14px; margin-bottom:12px; box-shadow:0 1px 3px #0001; }
-  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
-  .stat { background:var(--card); border-radius:12px; padding:12px; text-align:center; box-shadow:0 1px 3px #0001; }
-  .stat b { display:block; font-size:26px; }
+         font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif; }
+  button, select, input { font-family:inherit; }
+  button { cursor:pointer; }
+
+  /* ---------- header ---------- */
+  header { position:sticky; top:0; z-index:1000; background:var(--ink); color:#fff;
+           padding:calc(10px + env(safe-area-inset-top)) 14px 12px; }
+  .hrow { display:flex; align-items:center; gap:10px; }
+  .hrow h1 { flex:1; margin:0; font-size:17px; font-weight:800; letter-spacing:-.3px; }
+  .icon-btn { width:38px; height:38px; border-radius:12px; border:0; display:grid; place-items:center;
+              background:#ffffff1a; color:#fff; transition:background .15s, transform .1s; }
+  .icon-btn:active { transform:scale(.94); background:#ffffff33; }
+  .icon-btn svg { width:19px; height:19px; }
+  .icon-btn.spin svg { animation:spin 1s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .filters { display:flex; gap:8px; margin-top:10px; }
+  .sel { position:relative; flex:1; min-width:0; }
+  .sel.cls { flex:0 0 34%; }
+  .sel select { width:100%; appearance:none; -webkit-appearance:none; border:0; border-radius:12px;
+                background:#ffffff1a; color:#fff; font-size:14px; font-weight:600; padding:10px 30px 10px 12px;
+                white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sel select option { color:#111; }
+  .sel::after { content:""; position:absolute; right:12px; top:50%; width:7px; height:7px; margin-top:-5px;
+                border-right:2px solid #fff9; border-bottom:2px solid #fff9; transform:rotate(45deg); pointer-events:none; }
+  #updated { font-size:12px; color:#9ca3af; margin-top:8px; }
+
+  main { max-width:900px; margin:0 auto; padding:14px 12px 48px; }
+  #sinfo { font-size:13px; color:var(--sub); margin:0 2px 10px; line-height:1.5; }
+  #sinfo b { color:var(--ink); }
+
+  /* ---------- class chips ---------- */
+  .chips { display:flex; gap:8px; overflow-x:auto; padding:2px 2px 12px; scrollbar-width:none; }
+  .chips::-webkit-scrollbar { display:none; }
+  .chip { flex:none; min-width:76px; border:0; background:var(--card); border-radius:14px; padding:9px 12px 10px;
+          text-align:left; box-shadow:var(--shadow); color:var(--ink); transition:transform .1s; }
+  .chip:active { transform:scale(.96); }
+  .chip .n { font-size:14px; font-weight:800; }
+  .chip .c { font-size:12px; color:var(--sub); margin-top:2px; }
+  .chip .bar { height:4px; border-radius:4px; background:#e5e7eb; margin-top:7px; overflow:hidden; }
+  .chip .bar i { display:block; height:100%; background:var(--green); border-radius:4px; }
+  .chip .tags { display:flex; gap:4px; margin-top:6px; }
+  .tag { font-size:11px; font-weight:700; border-radius:6px; padding:1px 6px; }
+  .tag.o { background:#fee2e2; color:#b91c1c; } .tag.m { background:#fef3c7; color:#92400e; }
+  .chip.on { background:var(--ink); color:#fff; } .chip.on .c { color:#d1d5db; } .chip.on .bar { background:#374151; }
+
+  /* ---------- stats ---------- */
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:12px; }
+  .stat { background:var(--card); border-radius:var(--r); padding:12px 8px; text-align:center; box-shadow:var(--shadow); }
+  .stat b { display:block; font-size:26px; font-weight:800; line-height:1.1; }
   .stat span { font-size:12px; color:var(--sub); }
-  .stat.red b { color:var(--red); } .stat.green b { color:var(--green); } .stat.amber b { color:var(--amber); }
-  #sinfo { font-size:14px; color:var(--sub); margin:10px 2px; }
-  .mapwrap { position:relative; margin-bottom:12px; }
-  #map { height:340px; border-radius:14px; }
-  #btnMe { position:absolute; z-index:500; top:10px; right:10px; border:0; border-radius:10px; padding:8px 12px;
-           font-size:14px; font-weight:700; background:#fff; color:var(--ink); box-shadow:0 1px 4px #0004; cursor:pointer; }
-  #btnMe.on { background:#dc2626; color:#fff; }
-  #meInfo { position:absolute; z-index:500; left:10px; bottom:10px; right:10px; background:#fffe; border-radius:10px;
-            padding:7px 10px; font-size:13px; box-shadow:0 1px 4px #0003; }
-  .legend { display:flex; gap:12px; font-size:12px; color:var(--sub); margin:6px 2px 12px; flex-wrap:wrap; }
-  .legend i { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:4px; vertical-align:-1px; }
+  .stat.g b { color:var(--green); } .stat.r b { color:var(--red); } .stat.a b { color:var(--amber); }
+
+  /* ---------- map ---------- */
+  .mapwrap { position:relative; border-radius:var(--r); overflow:hidden; box-shadow:var(--shadow); background:#e5e7eb; }
+  #map { height:360px; }
+  .fab { position:absolute; z-index:500; right:12px; top:12px; display:flex; align-items:center; gap:6px;
+         height:40px; padding:0 14px 0 12px; border:0; border-radius:20px; background:#fff; color:var(--ink);
+         font-size:14px; font-weight:700; box-shadow:0 2px 10px #0000002e; transition:all .15s; }
+  .fab svg { width:18px; height:18px; }
+  .fab:active { transform:scale(.95); }
+  .fab.on { background:var(--red); color:#fff; }
+  .fab.fit { top:60px; width:40px; padding:0; justify-content:center; }
+  #meInfo { position:absolute; z-index:500; left:12px; right:12px; bottom:12px; background:#ffffffeb; backdrop-filter:blur(6px);
+            border-radius:12px; padding:8px 12px; font-size:13px; box-shadow:0 2px 10px #0000001f; display:flex; gap:8px; align-items:center; }
+  #meInfo .dot { width:10px; height:10px; border-radius:50%; background:var(--red); flex:none; box-shadow:0 0 0 3px #ef444433; }
+  .legend { display:flex; gap:14px; font-size:12px; color:var(--sub); margin:8px 4px 14px; flex-wrap:wrap; }
+  .legend span { display:flex; align-items:center; gap:5px; }
+  .lg { width:12px; height:12px; border-radius:50%; display:inline-block; }
+
+  /* map markers */
+  .leaflet-div-icon { background:none; border:0; }
+  .pin { width:38px; height:38px; border-radius:50%; border:3px solid var(--yellow); background:#fef9c3; overflow:hidden;
+         box-shadow:0 2px 6px #0000004d; display:grid; place-items:center; font-weight:800; font-size:15px; color:#713f12; }
+  .pin img { width:100%; height:100%; object-fit:cover; display:block; }
+  .pin.out { border-color:var(--red); }
+  .pin-name { position:absolute; top:40px; left:50%; transform:translateX(-50%); white-space:nowrap; font-size:11px; font-weight:700;
+              background:#fff; border-radius:6px; padding:1px 5px; box-shadow:0 1px 3px #0003; color:var(--ink); }
+  .pin-name.out { background:var(--red); color:#fff; }
+  .me-pin { width:20px; height:20px; border-radius:50%; background:var(--red); border:3px solid #fff; box-shadow:0 0 0 0 #ef4444aa; animation:pulse 1.8s infinite; }
+  @keyframes pulse { 0% { box-shadow:0 0 0 0 #ef4444aa; } 70% { box-shadow:0 0 0 16px #ef444400; } 100% { box-shadow:0 0 0 0 #ef444400; } }
+  .meet-pin { width:16px; height:16px; border-radius:50%; background:var(--blue); border:3px solid #fff; box-shadow:0 1px 4px #0005; }
+
+  /* ---------- cards / list ---------- */
+  .card { background:var(--card); border-radius:var(--r); padding:14px; margin-bottom:12px; box-shadow:var(--shadow); }
   .missing { font-size:14px; line-height:1.7; }
   .missing b { color:var(--amber); }
-  .item { display:flex; gap:12px; padding:12px 0; border-top:1px solid var(--line); }
+  .listhead { display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; }
+  .listhead b { font-size:15px; }
+  .toggle { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--sub); cursor:pointer; user-select:none; }
+  .toggle input { display:none; }
+  .toggle .sw { width:36px; height:22px; border-radius:11px; background:#d1d5db; position:relative; transition:background .15s; }
+  .toggle .sw::after { content:""; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%; background:#fff; transition:left .15s; box-shadow:0 1px 2px #0003; }
+  .toggle input:checked + .sw { background:var(--blue); }
+  .toggle input:checked + .sw::after { left:17px; }
+
+  .item { display:flex; gap:12px; padding:13px 0; border-top:1px solid var(--line); }
   .item:first-child { border-top:0; }
-  .dot { width:10px; height:10px; border-radius:50%; margin-top:7px; flex:none; }
+  .av { flex:none; width:48px; height:48px; border-radius:50%; border:3px solid var(--yellow); background:#fef9c3; overflow:hidden;
+        display:grid; place-items:center; font-weight:800; font-size:17px; color:#713f12; padding:0; }
+  .av img { width:100%; height:100%; object-fit:cover; display:block; }
+  .av.out { border-color:var(--red); }
   .item .body { flex:1; min-width:0; }
-  .item .top { display:flex; justify-content:space-between; gap:8px; font-weight:700; }
-  .item .d { white-space:nowrap; }
-  .item .sub { font-size:13px; color:var(--sub); margin-top:2px; }
-  .item .memo { font-size:14px; margin-top:4px; }
-  .item .acts { margin-top:6px; display:flex; gap:12px; font-size:13px; }
-  .item .acts a, .item .acts button { color:var(--blue); background:none; border:0; padding:0; font-size:13px; cursor:pointer; text-decoration:none; }
-  .item img { display:block; max-width:100%; max-height:360px; border-radius:10px; margin-top:8px; }
-  .toolbar { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; font-size:14px; }
-  .login { max-width:360px; margin:60px auto; }
-  input { width:100%; font-size:16px; padding:12px; border:1px solid var(--line); border-radius:10px; margin:10px 0; }
-  .btn { width:100%; border:0; border-radius:10px; padding:13px; font-size:16px; font-weight:700; background:var(--blue); color:#fff; }
-  .err { color:var(--red); font-size:14px; }
+  .item .top { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  .item .nm { font-weight:800; font-size:15px; }
+  .item .cls { font-size:12px; color:var(--sub); font-weight:600; margin-left:4px; }
+  .item .d { font-weight:800; font-size:15px; white-space:nowrap; }
+  .item .d.in { color:var(--green); } .item .d.out { color:var(--red); }
+  .item .sub { font-size:12.5px; color:var(--sub); margin-top:2px; display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; }
+  .badge { font-size:11px; font-weight:700; border-radius:6px; padding:1px 7px; }
+  .badge.in { background:#dcfce7; color:#166534; } .badge.out { background:#fee2e2; color:#b91c1c; }
+  .item .memo { font-size:14px; margin-top:6px; background:#f9fafb; border-radius:10px; padding:6px 10px; }
+  .acts { display:flex; gap:6px; margin-top:8px; flex-wrap:wrap; }
+  .pill { display:inline-flex; align-items:center; gap:5px; height:30px; padding:0 11px; border-radius:15px; border:1px solid var(--line);
+          background:#fff; color:var(--ink); font-size:12.5px; font-weight:600; text-decoration:none; transition:background .15s; }
+  .pill:active { background:#f3f4f6; }
+  .pill svg { width:14px; height:14px; }
+  /* 사진 팝업 */
+  #lightbox { position:fixed; inset:0; z-index:3000; background:#000000e6; display:flex; flex-direction:column;
+              align-items:center; justify-content:center; padding:20px; opacity:0; pointer-events:none; transition:opacity .2s; }
+  #lightbox.show { opacity:1; pointer-events:auto; }
+  #lightbox img { max-width:100%; max-height:78vh; border-radius:14px; box-shadow:0 10px 40px #0008; transform:scale(.96); transition:transform .2s; }
+  #lightbox.show img { transform:scale(1); }
+  #lbCap { color:#fff; margin-top:14px; text-align:center; font-size:15px; line-height:1.5; }
+  #lbCap small { display:block; color:#d1d5db; font-size:13px; }
+  #lbHint { position:absolute; bottom:calc(18px + env(safe-area-inset-bottom)); color:#9ca3af; font-size:12px; }
+  #lbLoad { color:#fff; font-size:15px; }
+  .empty { text-align:center; color:var(--sub); font-size:14px; padding:30px 10px; }
+
+  /* ---------- login ---------- */
+  .login { max-width:360px; margin:12vh auto 0; padding:0 16px; }
+  .login h2 { margin:0 0 4px; font-size:22px; }
+  .login p { margin:0 0 16px; color:var(--sub); font-size:14px; }
+  .login input { width:100%; font-size:20px; letter-spacing:6px; text-align:center; padding:14px; border:1px solid var(--line);
+                 border-radius:14px; margin-bottom:10px; outline:none; }
+  .login input:focus { border-color:var(--blue); box-shadow:0 0 0 3px #2563eb26; }
+  .btn-primary { width:100%; height:52px; border:0; border-radius:14px; background:var(--ink); color:#fff; font-size:16px; font-weight:700; }
+  .btn-primary:active { transform:scale(.98); }
+  .err { color:var(--red); font-size:14px; min-height:20px; }
   .hidden { display:none !important; }
 </style>
 </head>
 <body>
 <section id="login" class="login hidden">
-  <div class="card">
-    <h2 style="margin:0 0 6px">인솔 교사 현황판</h2>
-    <div style="font-size:14px;color:var(--sub)">교사 PIN을 입력하세요</div>
-    <input id="inPin" type="password" inputmode="numeric" autocomplete="off">
-    <button class="btn" id="btnLogin">들어가기</button>
+  <div class="card" style="padding:22px">
+    <h2>인솔 교사 현황판</h2>
+    <p>교사 PIN을 입력하세요</p>
+    <input id="inPin" type="password" inputmode="numeric" autocomplete="off" maxlength="12">
+    <button class="btn-primary" id="btnLogin">들어가기</button>
     <p class="err" id="loginErr"></p>
   </div>
 </section>
 
 <div id="app" class="hidden">
   <header>
-    <div class="row">
-      <h1>👀 학생 위치 현황</h1>
-      <button id="btnRefresh">새로고침</button>
+    <div class="hrow">
+      <h1>학생 위치 현황</h1>
+      <button class="icon-btn" id="btnRefresh" aria-label="새로고침">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+      </button>
     </div>
-    <div class="row2">
-      <select id="selSched"><option>일정</option></select>
-      <select id="selClass"><option value="">전체 반</option></select>
+    <div class="filters">
+      <div class="sel"><select id="selSched"><option>일정</option></select></div>
+      <div class="sel cls"><select id="selClass"><option value="">전체 반</option></select></div>
     </div>
     <div id="updated"></div>
   </header>
+
   <main>
     <div id="sinfo"></div>
     <div class="chips" id="chips"></div>
     <div class="stats">
-      <div class="stat green"><b id="nIn">0</b><span>반경 안</span></div>
-      <div class="stat red"><b id="nOut">0</b><span>반경 밖·위치없음</span></div>
-      <div class="stat amber"><b id="nMiss">–</b><span>미보고</span></div>
+      <div class="stat g"><b id="nIn">0</b><span>반경 안</span></div>
+      <div class="stat r"><b id="nOut">0</b><span>반경 밖·위치없음</span></div>
+      <div class="stat a"><b id="nMiss">–</b><span>미보고</span></div>
     </div>
-    <div style="height:12px"></div>
+
     <div class="mapwrap hidden" id="mapWrap">
       <div id="map"></div>
-      <button id="btnMe">📍 내 위치</button>
-      <div id="meInfo" class="hidden"></div>
+      <button class="fab" id="btnMe">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+        <span>내 위치</span>
+      </button>
+      <button class="fab fit" id="btnFit" aria-label="일정 기준으로 보기" title="집합장소 기준으로 보기">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+      </button>
+      <div id="meInfo" class="hidden"><span class="dot"></span><span id="meText"></span></div>
     </div>
-    <div class="legend">
-      <span><i style="background:#dc2626"></i>교사(나)</span>
-      <span><i style="background:#facc15;border:1px solid #a16207"></i>학생</span>
-      <span><i style="background:#2563eb33;border:2px solid #2563eb"></i>집합장소·반경</span>
+    <div class="legend hidden" id="legend">
+      <span><i class="lg" style="background:var(--red);border:2px solid #fff;box-shadow:0 0 0 1px #0002"></i>교사(나)</span>
+      <span><i class="lg" style="background:#fef9c3;border:2px solid var(--yellow)"></i>학생</span>
+      <span><i class="lg" style="background:#fef9c3;border:2px solid var(--red)"></i>반경 밖 학생</span>
+      <span><i class="lg" style="background:#2563eb22;border:2px solid var(--blue)"></i>집합장소</span>
     </div>
+
     <div class="card hidden" id="missingCard"><div class="missing" id="missing"></div></div>
+
     <div class="card">
-      <div class="toolbar">
+      <div class="listhead">
         <b>학생별 최근 보고</b>
-        <label><input type="checkbox" id="chkAll" style="width:auto;margin:0 4px 0 0">전체 기록 보기</label>
+        <label class="toggle"><span>전체 기록</span><input type="checkbox" id="chkAll"><span class="sw"></span></label>
       </div>
       <div id="list"></div>
     </div>
   </main>
 </div>
 
+<div id="lightbox" role="dialog" aria-label="인증샷">
+  <div id="lbLoad" class="hidden">사진 불러오는 중…</div>
+  <img id="lbImg" alt="" class="hidden">
+  <div id="lbCap"></div>
+  <div id="lbHint">화면을 누르면 닫혀요</div>
+</div>
+
 <script>
 const $ = id => document.getElementById(id);
 let pin = sessionStorage.getItem('tripcheck_pin'), data = null, map = null, layers = [], selected = null, timer = null;
 let selClass = sessionStorage.getItem('tripcheck_cls') || '';
+const photoCache = {};
+const ICON = {
+  pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
+  ext: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+  cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>'
+};
+
 // 학번 30315 → 3반 (5자리: 학년1+반2+번호2). 학생명단 '반' 칸이 있으면 그 값을 우선
 function clsOf(sid) {
   const r = data && data.roster.find(x => x.sid === sid);
@@ -132,10 +248,19 @@ function clsOf(sid) {
   const d = String(sid).replace(/\D/g, '');
   return d.length === 5 ? String(Number(d.slice(1, 3))) : d.length === 4 ? String(Number(d.slice(1, 2))) : '?';
 }
-const photoCache = {};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const thumbOf = sid => { const t = data && data.thumbs && data.thumbs[sid]; return t && /^[A-Za-z0-9+/=]+$/.test(t) ? 'data:image/jpeg;base64,' + t : null; };
+const isOut = r => r.verdict !== '반경 안';
 
-// ?demo 로 열면 가짜 자료로 화면 미리보기 (서버 연결 없이)
+/* ---------- 예시 모드 (?demo) ---------- */
 const DEMO = new URLSearchParams(location.search).has('demo');
+function demoThumb(name, hue) {
+  const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 96, 96); gr.addColorStop(0, `hsl(${hue},70%,70%)`); gr.addColorStop(1, `hsl(${hue + 40},70%,50%)`);
+  g.fillStyle = gr; g.fillRect(0, 0, 96, 96);
+  g.fillStyle = '#fff8'; g.beginPath(); g.arc(48, 40, 18, 0, 7); g.fill(); g.beginPath(); g.arc(48, 100, 36, 0, 7); g.fill();
+  return c.toDataURL('image/jpeg', .8).split(',')[1];
+}
 function demoData() {
   const now = Date.now(), M = 60000;
   const sched = [
@@ -143,23 +268,24 @@ function demoData() {
     { id: '2026-12-08 17:00', date: '2026-12-08', start: '17:00', end: '20:00', title: '도톤보리 자유시간', place: '글리코 사인 앞', lat: 34.6687, lng: 135.5013, radius: 150 }];
   const names = ['김민준','이서연','박지호','최하은','정도윤','강서준','조유나','윤시우','장예린','임하준','한지민','오승우','서지아','신우진','권나윤','황민재','안수아','송태윤'];
   const roster = names.map((n, i) => ({ sid: '30' + [1, 2, 3][i % 3] + String(Math.floor(i / 3) + 1).padStart(2, '0'), name: n, cls: '' }));
-  const s0 = sched[0], reports = [];
-  // 대부분 집합장소 근처, 몇 명은 멀리, 몇 명은 미보고
+  const s0 = sched[0], reports = [], thumbs = {};
   const offs = [[.0004,.0003],[-.0006,.0005],[.0009,-.0004],[.0002,-.0008],[-.0003,-.0002],[.0045,.006],[.0007,.0009],[-.0011,.0002],
                 [.0001,.0012],[-.002,-.0035],[.0005,-.0002],[-.0008,-.0007],[.0003,.0006],[null,null]];
   offs.forEach((o, i) => {
     const r = roster[i], lat = o[0] == null ? null : s0.lat + o[0], lng = o[1] == null ? null : s0.lng + o[1];
-    const R = 6371000, t = Math.PI / 180;
-    const dist = lat == null ? null : Math.round(2 * R * Math.asin(Math.sqrt(Math.sin((lat - s0.lat) * t / 2) ** 2 + Math.cos(lat * t) * Math.cos(s0.lat * t) * Math.sin((lng - s0.lng) * t / 2) ** 2)));
+    const dist = lat == null ? null : Math.round(hav(lat, lng, s0.lat, s0.lng));
     const ts = now - (3 + i * 4) * M, d = new Date(ts + 9 * 3600000).toISOString();
+    const hasPhoto = i % 4 !== 3;
+    if (hasPhoto) thumbs[r.sid] = demoThumb(r.name, (i * 47) % 360);
     reports.push({ time: '2026-12-08 ' + d.slice(11, 19), ts, sid: r.sid, name: r.name, scheduleId: s0.id, title: s0.title, place: s0.place,
       lat, lng, acc: lat == null ? null : 8 + (i * 7) % 30, distance: dist, verdict: dist == null ? '위치없음' : dist <= s0.radius ? '반경 안' : '반경 밖',
-      memo: ['', '3조 다 같이 있어요', '', '천수각 앞이에요', '', '길을 잃었어요 ㅠ 역 쪽인 것 같아요', '', '', '화장실 다녀올게요', '편의점 들렀다 갈게요', '', '', '', '위치 권한이 안 돼요'][i], photoId: i % 3 === 0 ? 'demo' + i : '' });
+      memo: ['', '3조 다 같이 있어요', '', '천수각 앞이에요', '', '길을 잃었어요 ㅠ 역 쪽인 것 같아요', '', '', '화장실 다녀올게요', '편의점 들렀다 갈게요', '', '', '', '위치 권한이 안 돼요'][i],
+      photoId: hasPhoto ? 'demo' + i : '' });
   });
-  return { ok: true, now: '2026-12-08 14:20', schedule: sched, currentId: s0.id, roster, reports };
+  return { ok: true, now: '2026-12-08 14:20', schedule: sched, currentId: s0.id, roster, reports, thumbs };
 }
-function demoPhoto(id) {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="#c7d2fe"/><text x="320" y="230" font-size="40" text-anchor="middle" fill="#1e3a8a">📷 인증샷 예시</text><text x="320" y="285" font-size="22" text-anchor="middle" fill="#1e3a8a">(실제로는 학생이 찍은 사진)</text></svg>`;
+function demoPhoto() {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="#e0e7ff"/><text x="320" y="230" font-size="40" text-anchor="middle" fill="#1e3a8a">📷 인증샷 예시</text><text x="320" y="285" font-size="22" text-anchor="middle" fill="#1e3a8a">(실제로는 학생이 찍은 사진)</text></svg>`;
   return { ok: true, mime: 'image/svg+xml', data: btoa(unescape(encodeURIComponent(svg))) };
 }
 
@@ -171,29 +297,36 @@ async function api(action, body) {
 }
 const fmtDist = m => m == null ? '–' : m >= 1000 ? (m / 1000).toFixed(m >= 10000 ? 0 : 1) + 'km' : Math.round(m) + 'm';
 function ago(ts) { const m = Math.round((Date.now() - ts) / 60000); return m < 1 ? '방금' : m < 60 ? m + '분 전' : Math.floor(m / 60) + '시간 ' + (m % 60) + '분 전'; }
-const colorOf = r => r.verdict === '반경 안' ? '#16a34a' : '#dc2626';
 const schedLabel = s => `${s.date.slice(5).replace('-', '/')} ${s.start} ${s.title}`;
+function hav(a1, o1, a2, o2) {
+  const R = 6371000, t = Math.PI / 180;
+  const x = Math.sin((a2 - a1) * t / 2) ** 2 + Math.cos(a1 * t) * Math.cos(a2 * t) * Math.sin((o2 - o1) * t / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
 
+/* ---------- 불러오기 ---------- */
 async function load() {
-  $('updated').textContent = '불러오는 중…';
+  $('btnRefresh').classList.add('spin');
   try {
     data = await api('admin');
     if (selected === null) selected = data.currentId || '';
     fillSelect(); fillClass(); render();
-    $('updated').textContent = (DEMO ? '🧪 예시 화면 (가짜 자료) · ' : '') + '마지막 갱신 ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) + ' · 1분마다 자동 갱신';
+    $('updated').textContent = (DEMO ? '🧪 예시 화면 (가짜 자료) · ' : '') + '마지막 갱신 ' +
+      new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) + ' · 1분마다 자동 갱신';
   } catch (e) {
     $('updated').textContent = '⚠️ ' + e.message;
     if (!data) $('list').innerHTML = '<div class="empty">서버에 연결되면 여기에 학생 보고가 나타나요</div>';
     if (/PIN/.test(e.message)) { sessionStorage.removeItem('tripcheck_pin'); pin = null; showLogin(e.message); }
   }
+  $('btnRefresh').classList.remove('spin');
 }
 
 function fillSelect() {
   const sel = $('selSched'); sel.textContent = '';
-  const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '전체 · 학생별 최신'; sel.appendChild(o0);
+  const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '전체 일정 · 학생별 최신'; sel.appendChild(o0);
   data.schedule.forEach(s => {
     const o = document.createElement('option'); o.value = s.id;
-    o.textContent = (s.id === data.currentId ? '▶ ' : '') + schedLabel(s); sel.appendChild(o);
+    o.textContent = (s.id === data.currentId ? '● ' : '') + schedLabel(s); sel.appendChild(o);
   });
   sel.value = selected;
 }
@@ -208,24 +341,21 @@ function fillClass() {
   if (!list.includes(selClass)) selClass = '';
   sel.value = selClass;
 }
-
 function setClass(c) { selClass = c; sessionStorage.setItem('tripcheck_cls', c); $('selClass').value = c; render(); }
 
 function renderChips(allLatest) {
   const box = $('chips'); box.textContent = '';
-  const classes = [...$('selClass').options].map(o => o.value);
-  classes.forEach(c => {
+  [...$('selClass').options].map(o => o.value).forEach(c => {
     const roster = data.roster.filter(s => !c || clsOf(s.sid) === c);
     const lat = allLatest.filter(r => !c || clsOf(r.sid) === c);
-    const out = lat.filter(r => r.verdict !== '반경 안').length;
+    const out = lat.filter(isOut).length;
     const miss = roster.filter(s => !lat.find(r => r.sid === s.sid)).length;
-    const el = document.createElement('div'); el.className = 'chip' + (c === selClass ? ' on' : '');
-    const b = document.createElement('b'); b.textContent = c ? c + '반' : '전체';
-    const t = document.createElement('div');
-    t.textContent = roster.length ? `${lat.length}/${roster.length}` : `${lat.length}명`;
-    el.append(b, t);
-    if (out) { const o = document.createElement('div'); o.className = 'o'; o.textContent = '밖 ' + out; el.appendChild(o); }
-    if (miss) { const m = document.createElement('div'); m.className = 'm'; m.textContent = '미 ' + miss; el.appendChild(m); }
+    const total = roster.length || lat.length;
+    const el = document.createElement('button'); el.className = 'chip' + (c === selClass ? ' on' : '');
+    el.innerHTML = `<div class="n">${c ? esc(c) + '반' : '전체'}</div>
+      <div class="c">${lat.length}${roster.length ? ' / ' + roster.length : '명'} 보고</div>
+      <div class="bar"><i style="width:${total ? Math.round((lat.length - out) / total * 100) : 0}%"></i></div>
+      <div class="tags">${out ? `<span class="tag o">밖 ${out}</span>` : ''}${miss ? `<span class="tag m">미 ${miss}</span>` : ''}</div>`;
     el.onclick = () => setClass(c);
     box.appendChild(el);
   });
@@ -239,82 +369,103 @@ function render() {
   renderChips(Object.values(allLatest));
   const inCls = sid => !selClass || clsOf(sid) === selClass;
   const rows = allRows.filter(r => inCls(r.sid));
-  const latest = {};
-  Object.values(allLatest).filter(r => inCls(r.sid)).forEach(r => latest[r.sid] = r);
-  const lat = Object.values(latest);
+  const lat = Object.values(allLatest).filter(r => inCls(r.sid));
+  const latest = Object.fromEntries(lat.map(r => [r.sid, r]));
   const roster = data.roster.filter(s => inCls(s.sid));
-  $('mapWrap').classList.remove('hidden');
+  $('mapWrap').classList.remove('hidden'); $('legend').classList.remove('hidden');
 
-  $('sinfo').textContent = sched
-    ? `${schedLabel(sched)}~${sched.end} · 집합: ${sched.place} (반경 ${sched.radius}m)`
-    : '모든 일정에서 학생별 가장 최근 보고를 보여줘요 (거리는 보고 당시 일정 기준)';
-  $('nIn').textContent = lat.filter(r => r.verdict === '반경 안').length;
-  $('nOut').textContent = lat.filter(r => r.verdict !== '반경 안').length;
+  $('sinfo').innerHTML = sched
+    ? `<b>${esc(schedLabel(sched))}~${esc(sched.end)}</b> · 집합 ${esc(sched.place)} (반경 ${sched.radius}m)`
+    : '모든 일정에서 학생별 가장 최근 보고를 보여줘요';
+  $('nIn').textContent = lat.filter(r => !isOut(r)).length;
+  $('nOut').textContent = lat.filter(isOut).length;
 
-  // 미보고
   if (roster.length) {
     const miss = roster.filter(s => !latest[s.sid]);
     $('nMiss').textContent = miss.length;
     $('missingCard').classList.remove('hidden');
-    $('missing').textContent = '';
-    const b = document.createElement('b'); b.textContent = `미보고 ${miss.length}명: `;
-    $('missing').append(b, document.createTextNode(miss.map(s => s.sid + ' ' + s.name).join(', ') || '없음 🎉'));
+    $('missing').innerHTML = `<b>미보고 ${miss.length}명</b> · ` + (miss.map(s => esc(s.sid + ' ' + s.name)).join(', ') || '없음 🎉');
   } else { $('nMiss').textContent = '–'; $('missingCard').classList.add('hidden'); }
 
   drawMap(sched, lat);
 
   const list = $('chkAll').checked ? rows.slice().sort((a, b) => b.ts - a.ts)
-    : lat.sort((a, b) => ((a.verdict === '반경 안') - (b.verdict === '반경 안')) || ((b.distance ?? 1e9) - (a.distance ?? 1e9)));
+    : lat.sort((a, b) => (isOut(b) - isOut(a)) || ((b.distance ?? 1e9) - (a.distance ?? 1e9)));
   const box = $('list'); box.textContent = '';
-  if (!list.length) { box.innerHTML = '<div style="color:var(--sub);font-size:14px">아직 보고가 없어요</div>'; return; }
+  if (!list.length) { box.innerHTML = '<div class="empty">아직 보고가 없어요</div>'; return; }
   list.forEach(r => box.appendChild(itemEl(r)));
 }
 
+function avatarHTML(r) {
+  const t = thumbOf(r.sid);
+  return t ? `<img src="${t}" alt="">` : `<span>${esc((r.name || '?').slice(-2, -1) || r.name[0] || '?')}</span>`;
+}
+
 function itemEl(r) {
+  const out = isOut(r);
   const el = document.createElement('div'); el.className = 'item';
-  const dot = document.createElement('div'); dot.className = 'dot'; dot.style.background = colorOf(r);
-  const body = document.createElement('div'); body.className = 'body';
-  const top = document.createElement('div'); top.className = 'top';
-  const n = document.createElement('span'); n.textContent = `${r.sid} ${r.name}`;
-  const cl = document.createElement('span'); cl.className = 'cls'; cl.textContent = clsOf(r.sid) + '반'; n.appendChild(cl);
-  const d = document.createElement('span'); d.className = 'd'; d.style.color = colorOf(r);
-  d.textContent = r.distance == null ? r.verdict : `${fmtDist(r.distance)} · ${r.verdict}`;
-  top.append(n, d);
-  const sub = document.createElement('div'); sub.className = 'sub';
-  sub.textContent = `${r.time.slice(11, 16)} (${ago(r.ts)}) · ${r.title || '-'}` + (r.acc != null ? ` · 오차 ±${Math.round(r.acc)}m` : '');
-  body.append(top, sub);
-  if (r.memo) { const m = document.createElement('div'); m.className = 'memo'; m.textContent = '💬 ' + r.memo; body.appendChild(m); }
-  const acts = document.createElement('div'); acts.className = 'acts';
+  el.innerHTML = `
+    <button class="av ${out ? 'out' : ''}" aria-label="사진">${avatarHTML(r)}</button>
+    <div class="body">
+      <div class="top">
+        <span><span class="nm">${esc(r.name)}</span><span class="cls">${esc(r.sid)} · ${esc(clsOf(r.sid))}반</span></span>
+        <span class="d ${out ? 'out' : 'in'}">${r.distance == null ? '–' : fmtDist(r.distance)}</span>
+      </div>
+      <div class="sub">
+        <span class="badge ${out ? 'out' : 'in'}">${esc(r.verdict)}</span>
+        <span>${esc(r.time.slice(11, 16))} · ${ago(r.ts)}</span>
+        ${r.acc != null ? `<span>±${Math.round(r.acc)}m</span>` : ''}
+      </div>
+      ${r.memo ? `<div class="memo">${esc(r.memo)}</div>` : ''}
+      <div class="acts"></div>
+    </div>`;
+  const body = el.querySelector('.body'), acts = el.querySelector('.acts');
   if (r.lat != null) {
-    const a = document.createElement('a'); a.textContent = '🗺 구글지도';
+    const f = document.createElement('button'); f.className = 'pill'; f.innerHTML = ICON.pin + '지도';
+    f.onclick = () => { if (me.on) stopMe(); map.setView([r.lat, r.lng], 18); window.scrollTo({ top: $('mapWrap').offsetTop - 140, behavior: 'smooth' }); };
+    const a = document.createElement('a'); a.className = 'pill'; a.innerHTML = ICON.ext + '구글지도';
     a.href = `https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}`; a.target = '_blank'; a.rel = 'noopener';
-    const f = document.createElement('button'); f.textContent = '📍 지도에서 보기';
-    f.onclick = () => { if (me.on) stopMe(); map.setView([r.lat, r.lng], 17); window.scrollTo({ top: $('map').offsetTop - 80, behavior: 'smooth' }); };
     acts.append(f, a);
   }
   if (r.photoId) {
-    const p = document.createElement('button'); p.textContent = '📷 사진 보기';
-    p.onclick = async () => {
-      if (body.querySelector('img')) { body.querySelector('img').remove(); p.textContent = '📷 사진 보기'; return; }
-      p.textContent = '불러오는 중…';
-      try {
-        if (!photoCache[r.photoId]) { const j = await api('photo', { id: r.photoId }); photoCache[r.photoId] = `data:${j.mime};base64,${j.data}`; }
-        const img = document.createElement('img'); img.src = photoCache[r.photoId]; body.appendChild(img); p.textContent = '사진 닫기';
-      } catch (e) { p.textContent = '사진 오류: ' + e.message; }
-    };
+    const p = document.createElement('button'); p.className = 'pill'; p.innerHTML = ICON.cam + '사진';
+    p.onclick = () => openPhoto(r);
+    el.querySelector('.av').onclick = () => openPhoto(r);
     acts.appendChild(p);
-  }
-  body.appendChild(acts);
-  el.append(dot, body);
+  } else el.querySelector('.av').onclick = () => openPhoto(r);
   return el;
 }
 
+/* ---------- 사진 팝업: 누르면 크게, 다시 누르면 닫힘 ---------- */
+async function openPhoto(r) {
+  const lb = $('lightbox'), img = $('lbImg');
+  $('lbCap').innerHTML = `${esc(r.name)} <small>${esc(r.sid)} · ${esc(r.time.slice(11, 16))} · ${r.distance == null ? esc(r.verdict) : fmtDist(r.distance) + ' · ' + esc(r.verdict)}</small>${r.memo ? '<small>💬 ' + esc(r.memo) + '</small>' : ''}`;
+  img.classList.add('hidden'); lb.classList.add('show'); document.body.style.overflow = 'hidden';
+  if (!r.photoId) {
+    const t = thumbOf(r.sid);
+    if (t) { img.src = t; img.classList.remove('hidden'); } else $('lbLoad').classList.remove('hidden'), $('lbLoad').textContent = '이 보고에는 사진이 없어요';
+    return;
+  }
+  $('lbLoad').textContent = '사진 불러오는 중…'; $('lbLoad').classList.remove('hidden');
+  try {
+    if (!photoCache[r.photoId]) { const j = await api('photo', { id: r.photoId }); photoCache[r.photoId] = `data:${j.mime};base64,${j.data}`; }
+    if (!lb.classList.contains('show')) return;
+    img.src = photoCache[r.photoId]; img.classList.remove('hidden'); $('lbLoad').classList.add('hidden');
+  } catch (e) { $('lbLoad').textContent = '사진을 불러오지 못했어요'; }
+}
+function closePhoto() { $('lightbox').classList.remove('show'); $('lbLoad').classList.add('hidden'); document.body.style.overflow = ''; }
+$('lightbox').onclick = closePhoto;
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closePhoto(); });
+
+/* ---------- 지도 ---------- */
 let me = { on: false, watch: null, pos: null, marker: null, ring: null, sched: null };
+let lastPts = [];
 
 function drawMap(sched, lat) {
   if (!window.L) return;
   if (!map) {
-    map = L.map('map');
+    map = L.map('map', { zoomControl: false });
+    L.control.zoom({ position: 'bottomleft' }).addTo(map);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
     setTimeout(() => map.invalidateSize(), 50);
   }
@@ -323,76 +474,74 @@ function drawMap(sched, lat) {
   const places = sched ? [sched] : data.schedule.filter(s => s.id === data.currentId);
   me.sched = places[0] || null;
   places.forEach(s => {
-    layers.push(L.circle([s.lat, s.lng], { radius: s.radius, color: '#2563eb', weight: 2, fillColor: '#2563eb', fillOpacity: .08 }).addTo(map));
-    const mk = L.circleMarker([s.lat, s.lng], { radius: 6, color: '#fff', weight: 2, fillColor: '#2563eb', fillOpacity: 1 });
-    mk.bindTooltip('집합: ' + s.place, { direction: 'bottom', offset: [0, 6] }); layers.push(mk.addTo(map));
+    layers.push(L.circle([s.lat, s.lng], { radius: s.radius, color: '#2563eb', weight: 2, fillColor: '#2563eb', fillOpacity: .07, dashArray: '6 6', interactive: false }).addTo(map));
+    const mk = L.marker([s.lat, s.lng], { icon: L.divIcon({ html: '<div class="meet-pin"></div>', iconSize: [16, 16], iconAnchor: [8, 8] }) });
+    mk.bindTooltip('집합: ' + esc(s.place), { direction: 'bottom', offset: [0, 8] }); layers.push(mk.addTo(map));
     pts.push([s.lat, s.lng]);
   });
+  const showNames = lat.length <= 20;
   lat.filter(r => r.lat != null).forEach(r => {
-    const out = r.verdict !== '반경 안';
-    const c = L.circleMarker([r.lat, r.lng], { radius: 8, color: out ? '#a16207' : '#fff', weight: out ? 3 : 2, fillColor: '#facc15', fillOpacity: 1 });
-    c.bindTooltip(`${r.name} · ${fmtDist(r.distance)} · ${r.time.slice(11, 16)}${out ? ' ⚠' : ''}`, { permanent: lat.length <= 12, direction: 'top', offset: [0, -6] });
-    layers.push(c.addTo(map)); pts.push([r.lat, r.lng]);
+    const out = isOut(r);
+    const html = `<div class="pin ${out ? 'out' : ''}">${avatarHTML(r)}</div>` +
+      (showNames ? `<div class="pin-name ${out ? 'out' : ''}">${esc(r.name)}</div>` : '');
+    const m = L.marker([r.lat, r.lng], { icon: L.divIcon({ html, iconSize: [38, 38], iconAnchor: [19, 19] }), zIndexOffset: out ? 500 : 0 });
+    m.on('click', () => openPhoto(r));
+    layers.push(m.addTo(map)); pts.push([r.lat, r.lng]);
   });
+  lastPts = pts;
   updateMeInfo();
-  if (me.on && me.pos) { map.setView([me.pos.lat, me.pos.lng], Math.max(map.getZoom() || 16, 16)); return; }
-  fitToSchedule(pts);
+  if (me.on && me.pos) return; // 내 위치 모드: 지도는 교사 위치를 따라감
+  fitToSchedule();
 }
 
-function fitToSchedule(pts) {
+function fitToSchedule() {
+  const pts = lastPts;
   if (pts.length > 1) map.fitBounds(L.latLngBounds(pts).pad(0.15), { maxZoom: 17 });
   else if (pts.length) map.setView(pts[0], 16);
   else map.setView([34.70, 135.50], 11);
 }
 
-function hav(a1, o1, a2, o2) {
-  const R = 6371000, t = Math.PI / 180;
-  const x = Math.sin((a2 - a1) * t / 2) ** 2 + Math.cos(a1 * t) * Math.cos(a2 * t) * Math.sin((o2 - o1) * t / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(x));
-}
-
 function updateMeInfo() {
-  const box = $('meInfo');
-  if (!me.on) { box.classList.add('hidden'); return; }
-  box.classList.remove('hidden');
-  if (!me.pos) { box.textContent = '📡 내 위치 찾는 중…'; return; }
-  box.textContent = `🔴 내 위치 (오차 ±${Math.round(me.pos.acc)}m)` +
-    (me.sched ? ` · 집합장소(${me.sched.place})까지 ${fmtDist(hav(me.pos.lat, me.pos.lng, me.sched.lat, me.sched.lng))}` : '');
+  if (!me.on) { $('meInfo').classList.add('hidden'); return; }
+  $('meInfo').classList.remove('hidden');
+  if (!me.pos) { $('meText').textContent = '내 위치 찾는 중…'; return; }
+  $('meText').textContent = `내 위치 ±${Math.round(me.pos.acc)}m` +
+    (me.sched ? ` · ${me.sched.place}까지 ${fmtDist(hav(me.pos.lat, me.pos.lng, me.sched.lat, me.sched.lng))}` : '');
 }
 
 function placeMe(first) {
   const ll = [me.pos.lat, me.pos.lng];
   if (!me.marker) {
-    me.ring = L.circle(ll, { radius: me.pos.acc, color: '#dc2626', weight: 1, fillColor: '#dc2626', fillOpacity: .1, interactive: false }).addTo(map);
-    me.marker = L.circleMarker(ll, { radius: 10, color: '#fff', weight: 3, fillColor: '#dc2626', fillOpacity: 1 }).bindTooltip('나 (교사)', { direction: 'top', offset: [0, -8] }).addTo(map);
+    me.ring = L.circle(ll, { radius: me.pos.acc, color: '#ef4444', weight: 1, fillColor: '#ef4444', fillOpacity: .08, interactive: false }).addTo(map);
+    me.marker = L.marker(ll, { icon: L.divIcon({ html: '<div class="me-pin"></div>', iconSize: [20, 20], iconAnchor: [10, 10] }), zIndexOffset: 1000 })
+      .bindTooltip('나 (교사)', { direction: 'top', offset: [0, -10] }).addTo(map);
   } else { me.marker.setLatLng(ll); me.ring.setLatLng(ll).setRadius(me.pos.acc); }
   if (first) map.setView(ll, 17); else map.panTo(ll);
   updateMeInfo();
 }
 
 function startMe() {
-  if (!navigator.geolocation) { alertBox('이 기기는 위치 기능을 지원하지 않아요'); return; }
-  me.on = true; $('btnMe').classList.add('on'); $('btnMe').textContent = '📍 내 위치 끄기';
+  if (!navigator.geolocation) { $('meInfo').classList.remove('hidden'); $('meText').textContent = '이 기기는 위치 기능을 지원하지 않아요'; return; }
+  me.on = true; $('btnMe').classList.add('on'); $('btnMe').querySelector('span').textContent = '내 위치 끄기';
   updateMeInfo();
   let first = true;
   me.watch = navigator.geolocation.watchPosition(p => {
     me.pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
     placeMe(first); first = false;
-  }, e => {
-    $('meInfo').textContent = e.code === 1 ? '⚠️ 위치 권한을 허용해 주세요 (브라우저 설정 → 위치)' : '⚠️ 위치를 잡지 못했어요';
-  }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+  }, e => { $('meText').textContent = e.code === 1 ? '위치 권한을 허용해 주세요 (브라우저 설정 → 위치)' : '위치를 잡지 못했어요'; },
+  { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
 }
 
 function stopMe() {
   if (me.watch != null) navigator.geolocation.clearWatch(me.watch);
   me.on = false; me.watch = null; me.pos = null;
   if (me.marker) { map.removeLayer(me.marker); map.removeLayer(me.ring); me.marker = me.ring = null; }
-  $('btnMe').classList.remove('on'); $('btnMe').textContent = '📍 내 위치';
+  $('btnMe').classList.remove('on'); $('btnMe').querySelector('span').textContent = '내 위치';
   updateMeInfo();
-  if (data) render(); // 일정 기준으로 다시 맞춤
+  fitToSchedule();
 }
-function alertBox(t) { $('meInfo').classList.remove('hidden'); $('meInfo').textContent = '⚠️ ' + t; }
 
+/* ---------- 시작 ---------- */
 function showLogin(err) { $('login').classList.remove('hidden'); $('app').classList.add('hidden'); $('loginErr').textContent = err || ''; clearInterval(timer); }
 function showApp() {
   $('login').classList.add('hidden'); $('app').classList.remove('hidden');
@@ -406,7 +555,9 @@ $('selSched').onchange = e => { selected = e.target.value; render(); };
 $('selClass').onchange = e => setClass(e.target.value);
 $('chkAll').onchange = render;
 $('btnMe').onclick = () => { if (!map) return; me.on ? stopMe() : startMe(); };
-if (DEMO) { document.title = '[예시] ' + document.title; $('updated').textContent = ''; showApp(); }
+$('btnFit').onclick = () => { if (!map) return; if (me.on) stopMe(); else fitToSchedule(); };
+
+if (DEMO) { document.title = '[예시] ' + document.title; showApp(); }
 else if (pin) showApp(); else showLogin();
 </script>
 </body>
