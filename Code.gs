@@ -71,6 +71,7 @@ function doPost(e) {
       case 'admin': checkPin_(b); return json_(adminData_());
       case 'photo': checkPin_(b); return json_(photo_(b.id));
       case 'setCheck': checkPin_(b); return json_(setCheck_(b));
+      case 'setChecks': checkPin_(b); return json_(setChecks_(b));
       default: throw new Error('알 수 없는 요청');
     }
   } catch (err) {
@@ -159,6 +160,19 @@ function setCheck_(b) {
   try { checkSheet_().appendRow([nowStr_() + ':' + Utilities.formatDate(new Date(), TZ, 'ss'), String(Date.now()), sched, sid, b.on ? '1' : '0']); }
   finally { lock.releaseLock(); }
   return { ok: true };
+}
+
+// 여러 명을 한 번에 저장 (빠르게 연속으로 눌러도 잠금이 겹치지 않게)
+function setChecks_(b) {
+  const items = (Array.isArray(b.items) ? b.items : []).filter(x => x && x.sid && x.scheduleId).slice(0, 300);
+  if (!items.length) return { ok: true, time: '' };
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const t = nowStr_() + ':' + Utilities.formatDate(new Date(), TZ, 'ss'), ts = String(Date.now()), sh = checkSheet_();
+    const rows = items.map(x => [t, ts, normId_(x.scheduleId), String(x.sid).trim(), x.on ? '1' : '0']);
+    sh.getRange(sh.getLastRow() + 1, 1, rows.length, 5).setValues(rows);
+    return { ok: true, time: t };
+  } finally { lock.releaseLock(); }
 }
 
 function readChecks_() {

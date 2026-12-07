@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="config.js"></script>
+<script src="checks.js"></script>
 <style>
   :root {
     --bg:#f3f4f6; --card:#fff; --ink:#111827; --sub:#6b7280; --line:#e5e7eb;
@@ -358,7 +359,10 @@ function demoPhoto() {
 }
 
 async function api(action, body) {
-  if (DEMO) return action === 'photo' ? demoPhoto() : demoData();
+  if (DEMO) {
+    if (action === 'setChecks') { await new Promise(r => setTimeout(r, 300)); return { ok: true, time: '2026-12-08 ' + new Date(Date.now() + 9 * 3600000).toISOString().slice(11, 19) }; }
+    return action === 'photo' ? demoPhoto() : demoData();
+  }
   if (typeof API_URL === 'undefined' || API_URL.startsWith('PASTE')) throw new Error('config.js에 서버 주소를 넣어 주세요');
   const r = await fetch(API_URL, { method: 'POST', body: JSON.stringify(Object.assign({ action, pin }, body || {})) });
   const j = await r.json(); if (!j.ok) throw new Error(j.error || '서버 오류'); return j;
@@ -376,7 +380,8 @@ function hav(a1, o1, a2, o2) {
 async function load() {
   $('btnRefresh').classList.add('spin');
   try {
-    data = await api('admin');
+    const t0 = Date.now();
+    data = await api('admin'); data._reqAt = t0;
     if (selected === null) selected = data.currentId || '';
     fillSelect(); fillClass(); render(); if ($('att').classList.contains('show')) renderAtt();
     $('updated').textContent = (DEMO ? '🧪 예시 화면 (가짜 자료) · ' : '') + '마지막 갱신 ' +
@@ -513,12 +518,13 @@ function itemEl(r) {
 }
 
 /* ---------- 출석체크 팝업: 반 고르기 → 명렬 체크 (현재 일정 기준, 누른 시각 자동 기록) ---------- */
-let attCls = '';
-const attPending = {};
+let attCls = '', attErr = '';
+CheckQ.init({ api, getData: () => data,
+  onChange: () => { if (!CheckQ.pending()) attErr = ''; if ($('att').classList.contains('show')) renderAtt(); },
+  onError: e => { attErr = '저장 실패: ' + e.message + ' — 자동으로 다시 저장해요'; renderAtt(); } });
 function attSchedule() { return data && (data.schedule.find(s => s.id === data.currentId) || null); }
 function attStatus(s, sched) {
-  const key = sched.id + '|' + s.sid;
-  const chk = key in attPending ? { on: attPending[key] } : (data.checks || []).find(c => c.scheduleId === sched.id && c.sid === s.sid);
+  const chk = CheckQ.state(sched.id, s.sid, data._reqAt);
   const rows = data.reports.filter(r => r.scheduleId === sched.id);
   const rep = rows.filter(r => r.sid === s.sid).sort((a, b) => b.ts - a.ts)[0];
   if (chk && chk.on) return { k: 'ok', text: '✅ 출석 체크' + (chk.time ? ' ' + chk.time.slice(11, 16) : '') };
@@ -536,7 +542,9 @@ function renderAtt() {
   if (!data || !sched) { $('attTitle').textContent = '출석체크'; $('attSub').textContent = '등록된 일정이 없어요'; return; }
   const live = sched.id <= data.now && data.now <= sched.date + ' ' + sched.end;
   const nowT = new Date(Date.now() + 9 * 3600000).toISOString().slice(11, 16);
-  $('attSub').textContent = `${live ? '진행 중' : '다음 일정'} · ${sched.date.slice(5).replace('-', '/')} ${sched.start}~${sched.end} · 체크하면 지금 시각(일본 ${nowT})으로 기록돼요`;
+  const n = CheckQ.pending();
+  $('attSub').textContent = attErr ? '⚠️ ' + attErr : n ? `💾 저장 중… (${n}명)` :
+    `${live ? '진행 중' : '다음 일정'} · ${sched.date.slice(5).replace('-', '/')} ${sched.start}~${sched.end} · 체크하면 지금 시각(일본 ${nowT})으로 기록돼요`;
   $('attBack').classList.toggle('hidden', !attCls);
   const classes = [...new Set(data.roster.map(s => clsOf(s.sid)))].sort((a, b) => (Number(a) || 99) - (Number(b) || 99));
   if (!attCls) {
@@ -565,15 +573,7 @@ function renderAtt() {
     el.innerHTML = `<div class="av2">${t ? `<img src="${t}" alt="">` : esc(s.name.slice(-2, -1) || s.name[0])}</div>
       <div class="mid"><div class="nm">${esc(s.name)}<small>${esc(s.sid)}</small></div><div class="st">${esc(st.text)}</div></div>
       <div class="cbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>`;
-    el.onclick = async () => {
-      const key = sched.id + '|' + s.sid, on = st.k !== 'ok';
-      attPending[key] = on; renderAtt();
-      try {
-        await api('setCheck', { scheduleId: sched.id, sid: s.sid, on });
-        if (DEMO) { data.checks = (data.checks || []).filter(c => !(c.scheduleId === sched.id && c.sid === s.sid)); data.checks.push({ scheduleId: sched.id, sid: s.sid, on, time: '2026-12-08 ' + new Date(Date.now() + 9 * 3600000).toISOString().slice(11, 19) }); delete attPending[key]; renderAtt(); }
-        else { await load(); delete attPending[key]; renderAtt(); }
-      } catch (e) { delete attPending[key]; renderAtt(); $('attSub').textContent = '⚠️ 저장 실패: ' + e.message; }
-    };
+    el.onclick = () => CheckQ.toggle(sched.id, s.sid, st.k !== 'ok');
     list.appendChild(el);
   });
   body.appendChild(list);

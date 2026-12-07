@@ -7,6 +7,7 @@
 <meta name="theme-color" content="#111827">
 <title>반별 도착 확인</title>
 <script src="config.js"></script>
+<script src="checks.js"></script>
 <style>
   :root { --bg:#f3f4f6; --card:#fff; --ink:#111827; --sub:#6b7280; --line:#e5e7eb;
           --blue:#2563eb; --green:#16a34a; --red:#ef4444; --amber:#d97706; --yellow:#facc15;
@@ -123,7 +124,6 @@ const qs = new URLSearchParams(location.search);
 const DEMO = qs.has('demo');
 let pin = localStorage.getItem('tripcheck_pin_arrival') || sessionStorage.getItem('tripcheck_pin') || '';
 let data = null, selected = null, selClass = qs.get('cls') || qs.get('class') || '', filter = 'todo', timer = null;
-const pending = {}; // 서버 응답 전 화면에 먼저 반영한 체크
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtDist = m => m == null ? '' : m >= 1000 ? (m / 1000).toFixed(1) + 'km' : Math.round(m) + 'm';
@@ -150,7 +150,7 @@ function demoData() {
 }
 
 async function api(action, body) {
-  if (DEMO) { if (action === 'admin') return data && data._demo ? data : Object.assign(demoData(), { _demo: true }); return { ok: true }; }
+  if (DEMO) { await new Promise(r => setTimeout(r, 300)); if (action === 'admin') return data && data._demo ? data : Object.assign(demoData(), { _demo: true }); return { ok: true, time: '2026-12-08 ' + new Date(Date.now() + 9 * 3600000).toISOString().slice(11, 19) }; }
   if (typeof API_URL === 'undefined' || API_URL.startsWith('PASTE')) throw new Error('config.js에 서버 주소를 넣어 주세요');
   const r = await fetch(API_URL, { method: 'POST', body: JSON.stringify(Object.assign({ action, pin }, body || {})) });
   const j = await r.json(); if (!j.ok) throw new Error(j.error || '서버 오류'); return j;
@@ -159,10 +159,12 @@ async function api(action, body) {
 async function load() {
   $('btnRefresh').classList.add('spin');
   try {
-    data = await api('admin');
+    const t0 = Date.now();
+    data = await api('admin'); data._reqAt = t0;
     if (selected === null) selected = data.currentId || (data.schedule[0] && data.schedule[0].id) || '';
     fillSelects(); render();
-    $('updated').textContent = (DEMO ? '🧪 예시 화면 · ' : '') + '마지막 갱신 ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) + ' · 30초마다 자동 갱신';
+    lastUpd = (DEMO ? '🧪 예시 화면 · ' : '') + '마지막 갱신 ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) + ' · 30초마다 자동 갱신';
+    showUpd();
   } catch (e) {
     $('updated').textContent = '⚠️ ' + e.message;
     if (/PIN/.test(e.message)) { localStorage.removeItem('tripcheck_pin_arrival'); pin = ''; showLogin(e.message); }
@@ -184,8 +186,7 @@ function fillSelects() {
 
 // 학생 한 명의 도착 상태
 function statusOf(s, rows, withMap, checks) {
-  const key = selected + '|' + s.sid;
-  const chk = key in pending ? { on: pending[key] } : checks[s.sid];
+  const chk = CheckQ.state(selected, s.sid, data._reqAt);
   const rep = rows.filter(r => r.sid === s.sid).sort((a, b) => b.ts - a.ts)[0];
   if (chk && chk.on) return { k: 'ok', text: '✅ 선생님 확인' + (chk.time ? ' ' + chk.time.slice(11, 16) : ''), rep, manual: true };
   if (chk && chk.on === false) return { k: 'none', text: rep ? `보고 ${rep.time.slice(11, 16)} · ${rep.verdict}` : '아직 확인 안 됨', rep };
@@ -225,20 +226,20 @@ function render() {
     el.innerHTML = `<div class="av">${t ? `<img src="${t}" alt="">` : esc(s.name.slice(-2, -1) || s.name[0])}</div>
       <div class="mid"><div class="nm">${esc(s.name)}<small>${esc(s.sid)}</small></div><div class="st">${esc(st.text)}</div></div>
       <div class="chk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>`;
-    el.onclick = () => toggle(s, st, el);
+    el.onclick = () => toggle(s, st);
     list.appendChild(el);
   });
 }
 
-async function toggle(s, st, el) {
-  const key = selected + '|' + s.sid, on = st.k !== 'ok';
-  pending[key] = on; render();
-  try {
-    await api('setCheck', { scheduleId: selected, sid: s.sid, on });
-    if (DEMO) { data.checks = (data.checks || []).filter(c => !(c.scheduleId === selected && c.sid === s.sid)); data.checks.push({ scheduleId: selected, sid: s.sid, on, time: new Date(Date.now() + 9 * 3600000).toISOString().replace('T', ' ').slice(0, 19) }); delete pending[key]; render(); }
-    else { await load(); delete pending[key]; render(); }
-  } catch (e) { delete pending[key]; render(); $('updated').textContent = '⚠️ 저장 실패: ' + e.message; }
+// 누르면 화면은 바로 바뀌고, 저장은 모아서 순서대로 (빠르게 여러 번 눌러도 마지막 상태만 저장)
+function toggle(s, st) { CheckQ.toggle(selected, s.sid, st.k !== 'ok'); }
+let lastUpd = '', saveErr = '';
+function showUpd() {
+  const n = CheckQ.pending();
+  $('updated').textContent = n ? `💾 저장 중… (${n}명)` : saveErr ? '⚠️ ' + saveErr + ' — 자동으로 다시 저장해요' : lastUpd;
 }
+CheckQ.init({ api, getData: () => data, onChange: () => { if (!CheckQ.pending()) saveErr = ''; if (data) render(); showUpd(); },
+  onError: e => { saveErr = '저장 실패: ' + e.message; showUpd(); } });
 
 function showLogin(err) {
   $('login').classList.remove('hidden'); $('app').classList.add('hidden'); $('loginErr').textContent = err || '';
