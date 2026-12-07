@@ -52,18 +52,17 @@
 <body>
 <header>
   <h1>📍 탐방 위치 인증</h1>
-  <button id="btnLogout" class="hidden">학생 변경</button>
+  <button id="btnLogout" class="hidden">로그아웃</button>
 </header>
 
 <main>
   <!-- 처음 입장 -->
   <section id="login" class="hidden">
     <div class="card">
-      <div class="title" style="margin-bottom:12px">처음 한 번만 입력해요</div>
-      <div class="field"><div class="label">입장 코드 (선생님께 받은 코드)</div><input id="inCode" autocomplete="off"></div>
+      <div class="title" style="margin-bottom:12px">학번과 생년월일로 로그인</div>
       <div class="field"><div class="label">학번</div><input id="inSid" inputmode="numeric" placeholder="예: 30315"></div>
-      <div class="field"><div class="label">이름</div><input id="inName" placeholder="예: 홍길동"></div>
-      <button class="btn btn-main" id="btnLogin">시작하기</button>
+      <div class="field"><div class="label">생년월일 6자리</div><input id="inBirth" inputmode="numeric" maxlength="8" placeholder="예: 080315" autocomplete="off"></div>
+      <button class="btn btn-main" id="btnLogin">로그인</button>
       <div class="msg" id="loginMsg"></div>
     </div>
   </section>
@@ -147,7 +146,7 @@ function getPos() {
 /* ---------- 화면 ---------- */
 function showLogin() {
   $('login').classList.remove('hidden'); $('app').classList.add('hidden'); $('btnLogout').classList.add('hidden');
-  const m = load(KEY, {}); $('inCode').value = m.code || ''; $('inSid').value = m.sid || ''; $('inName').value = m.name || '';
+  const m = load(KEY, {}) || {}; $('inSid').value = m.sid || ''; $('inBirth').value = '';
 }
 function showApp() {
   $('login').classList.add('hidden'); $('app').classList.remove('hidden'); $('btnLogout').classList.remove('hidden');
@@ -157,10 +156,13 @@ function showApp() {
 
 async function refreshSchedule() {
   try {
-    info = await api('schedule', { code: me.code });
+    info = await api('schedule', { sid: me.sid, birth: me.birth });
     cur = info.schedule.find(s => s.id === info.currentId) || null;
     renderSchedule();
-  } catch (e) { $('sTitle').textContent = '일정을 불러오지 못했어요'; $('sMeta').textContent = e.message; }
+  } catch (e) {
+    if (/명단과 맞지|생년월일/.test(e.message)) { localStorage.removeItem(KEY); me = null; showLogin(); msg($('loginMsg'), 'err', e.message); return; }
+    $('sTitle').textContent = '일정을 불러오지 못했어요'; $('sMeta').textContent = e.message;
+  }
 }
 
 function renderSchedule() {
@@ -257,7 +259,7 @@ async function send(withPhoto) {
   msg(box, 'info', withPhoto ? '📤 사진 올리는 중… (화면을 닫지 마세요)' : '📤 보고 중…');
   try {
     const r = await api('report', {
-      code: me.code, sid: me.sid, name: me.name,
+      sid: me.sid, birth: me.birth,
       lat: p && p.lat, lng: p && p.lng, acc: p && p.acc,
       memo: $('inMemo').value.trim(), photo: withPhoto ? photoB64 : null
     });
@@ -273,17 +275,24 @@ async function send(withPhoto) {
 $('btnSend').onclick = () => send(true);
 $('btnSendLoc').onclick = () => send(false);
 $('btnLocate').onclick = async () => { await refreshSchedule(); locate(); };
-$('btnLogout').onclick = () => { me = null; showLogin(); };
-$('btnLogin').onclick = async () => {
-  const m = { code: $('inCode').value.trim(), sid: $('inSid').value.trim(), name: $('inName').value.trim() };
-  if (!m.code || !m.sid || !m.name) { msg($('loginMsg'), 'err', '세 칸을 모두 입력해 주세요'); return; }
-  msg($('loginMsg'), 'info', '확인 중…');
-  try { await api('schedule', { code: m.code }); me = m; save(KEY, m); $('loginMsg').className = 'msg'; showApp(); }
-  catch (e) { msg($('loginMsg'), 'err', e.message); }
+$('btnLogout').onclick = () => {
+  if (!confirm('로그아웃할까요?')) return;
+  localStorage.removeItem(KEY); localStorage.removeItem(HKEY); me = null; showLogin();
 };
+$('btnLogin').onclick = async () => {
+  const sid = $('inSid').value.trim(), birth = $('inBirth').value.replace(/\D/g, '');
+  if (!sid || (birth.length !== 6 && birth.length !== 8)) { msg($('loginMsg'), 'err', '학번과 생년월일 6자리를 입력해 주세요'); return; }
+  msg($('loginMsg'), 'info', '확인 중…');
+  try {
+    const r = await api('login', { sid, birth });
+    me = { sid: r.sid, name: r.name, birth }; save(KEY, me);
+    $('loginMsg').className = 'msg'; showApp();
+  } catch (e) { msg($('loginMsg'), 'err', e.message); }
+};
+$('inBirth').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnLogin').click(); });
 
 me = load(KEY, null);
-if (me && me.code && me.sid && me.name) showApp(); else showLogin();
+if (me && me.sid && me.birth && me.name) showApp(); else showLogin();
 </script>
 </body>
 </html>

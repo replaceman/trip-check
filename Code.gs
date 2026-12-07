@@ -1,9 +1,10 @@
 /**
  * 글로벌 탐방 위치 인증 — Apps Script 백엔드
  * 1) 새 구글 시트 → 확장 프로그램 → Apps Script 에 이 코드를 붙여넣기
- * 2) 함수 목록에서 setup 실행 (권한 허용) → 실행 로그에 입장 코드·교사 PIN이 표시됨
- * 3) 배포 → 새 배포 → 웹 앱 / 실행: 나 / 액세스: 모든 사용자 → URL을 config.js에 붙여넣기
- * 입장 코드·PIN 변경: 프로젝트 설정 → 스크립트 속성 TRIP_CODE / TEACHER_PIN
+ * 2) 함수 목록에서 setup 실행 (권한 허용) → 실행 로그에 교사 PIN이 표시됨
+ * 3) '학생명단' 탭에 학번 / 이름 / 생년월일(6자리, 예: 080315) 입력 — 학생은 학번+생년월일로 로그인
+ * 4) 배포 → 새 배포 → 웹 앱 / 실행: 나 / 액세스: 모든 사용자 → URL을 config.js에 붙여넣기
+ * PIN 변경: 프로젝트 설정 → 스크립트 속성 TEACHER_PIN
  */
 const TZ = 'Asia/Tokyo';
 const SH_SCHEDULE = '일정';
@@ -38,17 +39,14 @@ function setup() {
   }
 
   let st = ss.getSheetByName(SH_ROSTER) || ss.insertSheet(SH_ROSTER);
-  if (st.getLastRow() === 0) {
-    st.getRange('A:B').setNumberFormat('@');
-    st.appendRow(['학번', '이름']);
-    st.setFrozenRows(1);
-  }
+  st.getRange('A:C').setNumberFormat('@');
+  if (st.getLastRow() === 0) { st.appendRow(['학번', '이름', '생년월일']); st.setFrozenRows(1); }
+  else if (!st.getRange('C1').getValue()) st.getRange('C1').setValue('생년월일');
 
   const p = PropertiesService.getScriptProperties();
   if (!p.getProperty('FOLDER_ID')) p.setProperty('FOLDER_ID', DriveApp.createFolder('글로벌탐방_인증샷').getId());
-  if (!p.getProperty('TRIP_CODE')) p.setProperty('TRIP_CODE', 'osaka2026');
   if (!p.getProperty('TEACHER_PIN')) p.setProperty('TEACHER_PIN', String(Math.floor(100000 + Math.random() * 900000)));
-  Logger.log('학생 입장 코드: %s   /   교사 PIN: %s', p.getProperty('TRIP_CODE'), p.getProperty('TEACHER_PIN'));
+  Logger.log('교사 PIN: %s  — 학생명단 탭에 학번/이름/생년월일(6자리)을 채워 주세요', p.getProperty('TEACHER_PIN'));
 }
 
 function doGet() {
@@ -59,8 +57,9 @@ function doPost(e) {
   try {
     const b = JSON.parse(e.postData.contents);
     switch (b.action) {
-      case 'schedule': checkCode_(b); return json_(Object.assign({ ok: true }, scheduleInfo_()));
-      case 'report': checkCode_(b); return json_(saveReport_(b));
+      case 'login': return json_(Object.assign({ ok: true }, checkStudent_(b)));
+      case 'schedule': checkStudent_(b); return json_(Object.assign({ ok: true }, scheduleInfo_()));
+      case 'report': return json_(saveReport_(b, checkStudent_(b)));
       case 'admin': checkPin_(b); return json_(adminData_());
       case 'photo': checkPin_(b); return json_(photo_(b.id));
       default: throw new Error('알 수 없는 요청');
@@ -79,10 +78,8 @@ function scheduleInfo_() {
   return { now, schedule: list, currentId: cur ? cur.id : null };
 }
 
-function saveReport_(b) {
-  const sid = String(b.sid || '').trim();
-  const name = String(b.name || '').trim();
-  if (!sid || !name) throw new Error('학번과 이름을 입력해 주세요');
+function saveReport_(b, stu) {
+  const sid = stu.sid, name = stu.name; // 이름은 명단 기준
 
   const list = readSchedule_();
   const now = nowStr_();
@@ -124,8 +121,7 @@ function adminData_() {
     lat: num_(r[7]), lng: num_(r[8]), acc: num_(r[9]), distance: num_(r[10]), verdict: r[11],
     memo: r[12], photoId: r[13]
   }));
-  const roster = sheet_(SH_ROSTER).getDataRange().getDisplayValues().slice(1)
-    .filter(r => r[0] || r[1]).map(r => ({ sid: String(r[0]).trim(), name: String(r[1]).trim() }));
+  const roster = readRoster_().map(s => ({ sid: s.sid, name: s.name })); // 생년월일은 보내지 않음
   return Object.assign({ ok: true, reports, roster }, info);
 }
 
@@ -181,9 +177,33 @@ function haversine_(a1, o1, a2, o2) {
   return 2 * R * Math.asin(Math.sqrt(x));
 }
 
-function checkCode_(b) {
-  if (String(b.code || '').trim() !== PropertiesService.getScriptProperties().getProperty('TRIP_CODE'))
-    throw new Error('입장 코드가 맞지 않아요');
+function readRoster_() {
+  return sheet_(SH_ROSTER).getDataRange().getDisplayValues().slice(1)
+    .filter(r => r[0]).map(r => ({ sid: String(r[0]).trim(), name: String(r[1]).trim(), birth: birth6_(r[2]) }));
+}
+
+// 생년월일 → YYMMDD 6자리 (080315, 2008-03-15, 20080315, 2008. 3. 15 모두 허용)
+function birth6_(v) {
+  const s = String(v || '').trim();
+  const p = s.match(/\d+/g) || [];
+  if (p.length >= 3) return (p[0].slice(-2) + ('0' + p[1]).slice(-2) + ('0' + p[2]).slice(-2));
+  const d = s.replace(/\D/g, '');
+  return d.length === 8 ? d.slice(2) : d;
+}
+
+// 학번+생년월일 확인. 같은 학번으로 5번 틀리면 10분 잠금
+function checkStudent_(b) {
+  const sid = String(b.sid || '').trim(), birth = birth6_(b.birth);
+  if (!sid || birth.length !== 6) throw new Error('학번과 생년월일 6자리를 입력해 주세요');
+  const cache = CacheService.getScriptCache(), key = 'fail_' + sid;
+  const fails = Number(cache.get(key) || 0);
+  if (fails >= 5) throw new Error('너무 많이 틀렸어요. 10분 뒤에 다시 시도하거나 선생님께 말씀해 주세요');
+  const stu = readRoster_().find(s => s.sid === sid);
+  if (!stu || !stu.birth || stu.birth !== birth) {
+    cache.put(key, String(fails + 1), 600);
+    throw new Error('학번 또는 생년월일이 명단과 맞지 않아요');
+  }
+  return { sid: stu.sid, name: stu.name };
 }
 
 function checkPin_(b) {
