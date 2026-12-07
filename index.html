@@ -27,6 +27,11 @@
   input, textarea { width:100%; font-size:16px; padding:12px; border:1px solid var(--line); border-radius:10px; font-family:inherit; }
   textarea { resize:vertical; min-height:60px; }
   .field { margin-bottom:10px; }
+  .nowbox { display:flex; align-items:center; gap:8px; background:#f8fafc; border:1px solid var(--line); border-radius:12px;
+            padding:10px 12px; margin-bottom:14px; font-size:15px; }
+  .nowbox .badge { margin-left:0; }
+  .nowbox .t { font-weight:700; flex:1; min-width:0; }
+  .nowbox .tm { font-size:13px; color:var(--sub); white-space:nowrap; }
   .mates { border:1px solid var(--line); border-radius:12px; padding:10px; margin-top:10px; }
   .mates .hd { display:flex; justify-content:space-between; align-items:center; font-size:14px; font-weight:700; }
   .mates .hd button { border:0; background:none; color:var(--sub); font-size:13px; padding:4px; }
@@ -80,6 +85,7 @@
     <div class="card">
       <div class="label" id="who"></div>
       <div class="title" style="font-size:19px;margin-bottom:12px">📷 인증샷 보내기</div>
+      <div class="nowbox hidden" id="nowBox"><span class="badge" id="nowBadge"></span><span class="t" id="nowTitle"></span><span class="tm" id="nowTime"></span></div>
       <label class="btn photo-pick" for="inPhoto">📷 인증샷 찍기</label>
       <input type="file" id="inPhoto" accept="image/*" capture="user" class="hidden">
       <img id="preview" alt="미리보기">
@@ -121,9 +127,8 @@ function msg(el, type, text) { el.className = 'msg ' + type; el.textContent = te
 const DEMO = new URLSearchParams(location.search).has('demo');
 function demoApi(action, data) {
   const sched = [
-    { id: '2026-12-08 13:00', date: '2026-12-08', start: '13:00', end: '16:00', title: '오사카성', place: '오사카성 공원 입구', lat: 34.6873, lng: 135.5262, radius: 200 },
-    { id: '2026-12-08 17:00', date: '2026-12-08', start: '17:00', end: '20:00', title: '도톤보리 자유시간', place: '글리코 사인 앞', lat: 34.6687, lng: 135.5013, radius: 150 },
-    { id: '2026-12-09 09:00', date: '2026-12-09', start: '09:00', end: '12:00', title: '기요미즈데라', place: '니오몬 앞', lat: 34.9949, lng: 135.7850, radius: 200 }];
+    { id: '2026-12-08 14:00', date: '2026-12-08', start: '14:00', end: '16:00', title: '해유관 (수족관)', place: '해유관', lat: 34.65447, lng: 135.42889, radius: 300 },
+    { id: '2026-12-08 16:00', date: '2026-12-08', start: '16:00', end: '19:00', title: '신사이바시 (도톤보리)', place: '도톤보리', lat: 34.6700, lng: 135.5012, radius: 700 }];
   const mates = ['김민준','이서연','박지호','최하은','정도윤','강서준','조유나','윤시우','장예린','임하준','한지민','오승우']
     .map((n, i) => ({ sid: '303' + String(i + 2).padStart(2, '0'), name: n }));
   if (action === 'login') return { ok: true, sid: data.sid || '30301', name: '홍길동' };
@@ -177,12 +182,25 @@ async function refreshSchedule() {
   try {
     info = await api('schedule', { sid: me.sid, birth: me.birth });
     cur = info.schedule.find(s => s.id === info.currentId) || null;
+    renderNow();
     mateList = info.mates || []; [...mates].forEach(id => { if (!mateList.find(m => m.sid === id)) mates.delete(id); }); renderMates();
   } catch (e) {
     if (/명단과 맞지|생년월일/.test(e.message)) { localStorage.removeItem(KEY); me = null; showLogin(); msg($('loginMsg'), 'err', e.message); return; }
     msg($('sendMsg'), 'err', '서버에 연결하지 못했어요: ' + e.message);
   }
 }
+
+// 일정표 시간에 맞춰 '진행 중' / '다음 일정' 표시 (거리 안내는 하지 않음)
+function renderNow() {
+  if (!cur) { $('nowBox').classList.add('hidden'); return; }
+  const live = cur.id <= info.now && info.now <= cur.date + ' ' + cur.end;
+  $('nowBadge').textContent = live ? '진행 중' : '다음 일정';
+  $('nowBadge').className = 'badge ' + (live ? 'b-now' : 'b-next');
+  $('nowTitle').textContent = cur.title;
+  $('nowTime').textContent = (live ? '' : cur.date.slice(5).replace('-', '/') + ' ') + cur.start + '~' + cur.end;
+  $('nowBox').classList.remove('hidden');
+}
+setInterval(() => { if (me) refreshSchedule(); }, 5 * 60000); // 5분마다 일정 갱신
 
 function renderHistory() {
   const h = load(HKEY, []), box = $('history'); box.textContent = '';
