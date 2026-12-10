@@ -125,6 +125,14 @@
   .sheet-hd .r1 { display:flex; align-items:center; gap:8px; }
   .sheet-hd h3 { flex:1; margin:0; font-size:18px; font-weight:800; }
   .sheet-hd .sub { font-size:13px; color:var(--sub); margin-top:4px; }
+  .reset-btn { height:36px; padding:0 11px; border:0; border-radius:10px; background:#fef3c7; color:#92400e; font-size:13px; font-weight:800; white-space:nowrap; }
+  .pick { display:flex; flex-direction:column; gap:8px; }
+  .pick-hint { font-size:13px; color:var(--sub); margin:2px 4px 4px; line-height:1.5; }
+  .pick button { border:2px solid transparent; background:var(--card); border-radius:14px; padding:12px 14px; text-align:left; box-shadow:var(--shadow); font-size:15px; }
+  .pick button b { display:block; font-size:16px; }
+  .pick button span { font-size:12.5px; color:var(--sub); }
+  .pick button.next { border-color:var(--green); }
+  .pick button.next span::after { content:" · 추천(다음 일정)"; color:var(--green); font-weight:700; }
   .x-btn { width:36px; height:36px; border:0; border-radius:10px; background:#f3f4f6; font-size:18px; }
   .sheet-body { overflow:auto; padding:12px 12px calc(20px + env(safe-area-inset-bottom)); }
   .cls-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
@@ -284,6 +292,7 @@
       <div class="r1">
         <button class="x-btn hidden" id="attBack" aria-label="반 선택으로">‹</button>
         <h3 id="attTitle">출석체크</h3>
+        <button class="reset-btn" id="attReset">🔄 새로 시작</button>
         <button class="x-btn" id="attClose" aria-label="닫기">✕</button>
       </div>
       <div class="sub" id="attSub"></div>
@@ -531,13 +540,29 @@ CheckQ.init({ api, getData: () => data,
   onChange: () => { if (!CheckQ.pending()) attErr = ''; if ($('att').classList.contains('show')) renderAtt(); },
   onError: e => { attErr = '저장 실패: ' + e.message + ' — 자동으로 다시 저장해요'; renderAtt(); } });
 function attSchedule() { return data && (data.schedule.find(s => s.id === data.currentId) || null); }
-function attStatus(s, sched) {
+// '새로 시작'으로 만든 출석 회차. 서버의 도착확인 기록에 'round|att' / 'round|bus' 로 남겨 모든 선생님 화면이 같은 회차를 봄
+const localRounds = {};
+function schedStartMs(sc) { return sc ? Date.parse(sc.id.replace(' ', 'T') + ':00+09:00') : 0; }
+function attRound() {
+  const cur = attSchedule();
+  let best = localRounds[attMode] || null;
+  (data.checks || []).forEach(c => { if (c.scheduleId === 'round|' + attMode && c.on && (!best || c.ts > best.ts)) best = { sid: c.sid, ts: c.ts }; });
+  // 시간표상 새 일정이 회차보다 나중에 시작했으면 시간표 일정을 따름
+  if (best && best.ts >= schedStartMs(cur)) {
+    const schedId = best.sid.slice(best.sid.indexOf('|') + 1);
+    const sched = data.schedule.find(x => x.id === schedId) || cur;
+    return { key: (attMode === 'bus' ? 'bus|' : '') + best.sid, sched, startTs: best.ts, manual: true };
+  }
+  return cur ? { key: MODE[attMode].key(cur.id), sched: cur, startTs: 0, manual: false } : null;
+}
+function attStatus(s, R) {
+  const sched = R.sched;
   if (attMode === 'bus') {   // 탑승은 선생님이 직접 확인한 것만
-    const c = CheckQ.state(MODE.bus.key(sched.id), s.sid, data._reqAt);
+    const c = CheckQ.state(R.key, s.sid, data._reqAt);
     return c && c.on ? { k: 'ok', text: '🚌 탑승 확인' + (c.time ? ' ' + c.time.slice(11, 16) : '') } : { k: 'none', text: `${clsOf(s.sid)}반 · 아직 탑승 확인 안 됨` };
   }
-  const chk = CheckQ.state(sched.id, s.sid, data._reqAt);
-  const rows = data.reports.filter(r => r.scheduleId === sched.id);
+  const chk = CheckQ.state(R.key, s.sid, data._reqAt);
+  const rows = data.reports.filter(r => r.scheduleId === sched.id && r.ts >= R.startTs);
   const rep = rows.filter(r => r.sid === s.sid).sort((a, b) => b.ts - a.ts)[0];
   if (chk && chk.on) return { k: 'ok', text: '✅ 출석 체크' + (chk.time ? ' ' + chk.time.slice(11, 16) : '') };
   if (chk && chk.on === false) return { k: 'none', text: rep ? `보고 ${rep.time.slice(11, 16)} · ${rep.verdict}` : '아직 확인 안 됨' };
@@ -547,25 +572,52 @@ function attStatus(s, sched) {
   if (w) return { k: 'with', text: `👥 ${w.name} 일행으로 보고됨` };
   return { k: 'none', text: '아직 확인 안 됨' };
 }
-function openAtt(mode) { attMode = mode || 'att'; attCls = ''; $('att').classList.add('show'); document.body.style.overflow = 'hidden'; renderAtt(); }
+let attPicking = false;
+function openAtt(mode) { attMode = mode || 'att'; attCls = ''; attPicking = false; $('att').classList.add('show'); document.body.style.overflow = 'hidden'; renderAtt(); }
 function closeAtt() { $('att').classList.remove('show'); document.body.style.overflow = ''; }
 function renderAtt() {
-  const sched = attSchedule(), body = $('attBody'); body.textContent = '';
-  if (!data || !sched) { $('attTitle').textContent = '출석체크'; $('attSub').textContent = '등록된 일정이 없어요'; return; }
+  const body = $('attBody'); body.textContent = '';
+  const R = data && attRound();
+  if (!data || !R) { $('attTitle').textContent = '출석체크'; $('attSub').textContent = '등록된 일정이 없어요'; return; }
+  const sched = R.sched;
+  const M = MODE[attMode];
+  const jst = ms => new Date(ms + 9 * 3600000).toISOString().slice(11, 16);
+  const nowT = jst(Date.now());
+  if (attPicking) {   // 새로 시작: 어느 일정으로 출석을 새로 받을지 고르기
+    $('attTitle').textContent = `${M.label} 새로 시작`;
+    $('attSub').textContent = '지금까지 기록은 그대로 남고, 고른 일정으로 빈 명렬에서 다시 시작해요';
+    $('attBack').classList.remove('hidden');
+    const today = sched.date, idx = data.schedule.findIndex(x => x.id === sched.id);
+    const list = document.createElement('div'); list.className = 'pick';
+    list.innerHTML = '<div class="pick-hint">모든 선생님 화면에 같이 적용돼요. 체크는 누른 시각(일본 ' + nowT + ')으로 기록돼요.</div>';
+    data.schedule.filter(x => x.date >= today).forEach((x, i) => {
+      const b = document.createElement('button');
+      if (data.schedule.indexOf(x) === idx + 1) b.className = 'next';
+      b.innerHTML = `<b>${esc(x.title)}</b><span>${esc(x.date.slice(5).replace('-', '/'))} ${esc(x.start)}~${esc(x.end)} · ${esc(x.place)}</span>`;
+      b.onclick = () => {
+        const ts = Date.now(), sid = 'r' + ts + '|' + x.id;
+        localRounds[attMode] = { sid, ts };
+        CheckQ.toggle('round|' + attMode, sid, true);
+        attPicking = false; attCls = ''; renderAtt();
+      };
+      list.appendChild(b);
+    });
+    body.appendChild(list);
+    return;
+  }
   const live = sched.id <= data.now && data.now <= sched.date + ' ' + sched.end;
-  const nowT = new Date(Date.now() + 9 * 3600000).toISOString().slice(11, 16);
   const n = CheckQ.pending();
   $('attSub').textContent = attErr ? '⚠️ ' + attErr : n ? `💾 저장 중… (${n}명)` :
-    `${live ? '진행 중' : '다음 일정'} · ${sched.date.slice(5).replace('-', '/')} ${sched.start}~${sched.end} · 체크하면 지금 시각(일본 ${nowT})으로 기록돼요`;
+    (R.manual ? `🔄 ${jst(R.startTs)}에 새로 시작` : `${live ? '진행 중' : '다음 일정'} · ${sched.date.slice(5).replace('-', '/')} ${sched.start}~${sched.end}`) +
+    ` · 체크하면 지금 시각(일본 ${nowT})으로 기록돼요`;
   $('attBack').classList.toggle('hidden', !attCls);
-  const M = MODE[attMode];
   const classes = [...new Set(data.roster.map(M.group).filter(Boolean))].sort((a, b) => (Number(a) || 99) - (Number(b) || 99));
   if (!attCls) {
     $('attTitle').textContent = `${M.label} · ${sched.title}`;
     if (!classes.length) { body.innerHTML = `<div class="empty">학생명단에 ${M.unit} 정보가 없어요</div>`; return; }
     const grid = document.createElement('div'); grid.className = 'cls-grid';
     classes.forEach(c => {
-      const st = data.roster.filter(s => M.group(s) === c), ok = st.filter(s => attStatus(s, sched).k === 'ok').length;
+      const st = data.roster.filter(s => M.group(s) === c), ok = st.filter(s => attStatus(s, R).k === 'ok').length;
       const b = document.createElement('button'); b.className = 'cls-btn';
       b.innerHTML = `<b>${esc(c)}${M.unit}</b><span>${ok} / ${st.length}명 ${M.done}</span><div class="bar"><i style="width:${st.length ? ok / st.length * 100 : 0}%"></i></div>`;
       b.onclick = () => { attCls = c; renderAtt(); body.scrollTop = 0; };
@@ -575,7 +627,7 @@ function renderAtt() {
     return;
   }
   $('attTitle').textContent = `${attCls}${M.unit} ${M.label} · ${sched.title}`;
-  const st = data.roster.filter(s => M.group(s) === attCls).sort((a, b) => a.sid.localeCompare(b.sid)).map(s => ({ s, st: attStatus(s, sched) }));
+  const st = data.roster.filter(s => M.group(s) === attCls).sort((a, b) => a.sid.localeCompare(b.sid)).map(s => ({ s, st: attStatus(s, R) }));
   const ok = st.filter(x => x.st.k === 'ok').length;
   const sum = document.createElement('div'); sum.className = 'att-sum';
   sum.innerHTML = `<b>${ok}</b><span>/ ${st.length}명 ${M.done} · 미확인 ${st.length - ok}명</span>`;
@@ -587,7 +639,7 @@ function renderAtt() {
     el.innerHTML = `<div class="av2">${t ? `<img src="${t}" alt="">` : esc(s.name.slice(-2, -1) || s.name[0])}</div>
       <div class="mid"><div class="nm">${esc(s.name)}<small>${esc(s.sid)}</small></div><div class="st">${esc(st.text)}</div></div>
       <div class="cbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>`;
-    el.onclick = () => CheckQ.toggle(M.key(sched.id), s.sid, st.k !== 'ok');
+    el.onclick = () => CheckQ.toggle(R.key, s.sid, st.k !== 'ok');
     list.appendChild(el);
   });
   body.appendChild(list);
@@ -595,7 +647,8 @@ function renderAtt() {
 $('btnAtt').onclick = () => { if (data) openAtt('att'); };
 $('btnBus').onclick = () => { if (data) openAtt('bus'); };
 $('attClose').onclick = closeAtt;
-$('attBack').onclick = () => { attCls = ''; renderAtt(); };
+$('attBack').onclick = () => { if (attPicking) attPicking = false; else attCls = ''; renderAtt(); };
+$('attReset').onclick = () => { if (!data) return; attPicking = true; renderAtt(); $('attBody').scrollTop = 0; };
 $('att').onclick = e => { if (e.target === $('att')) closeAtt(); };
 $('missHead').onclick = () => { $('missHead').classList.toggle('open'); $('missing').classList.toggle('hidden'); };
 
